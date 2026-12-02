@@ -23,6 +23,8 @@
 //   T id k step                     log Z from a truly perturbed snapshot
 //   D id                            release a registered case
 #include "learning.hh"
+#include "fold.hh"
+#include "scfg2/cli/ranking_options.hh"
 #include "scfg2/engine/outside_marginals.hh"
 #include <chrono>
 #include <iomanip>
@@ -98,9 +100,7 @@ struct Case {
     for(const auto &d:all)sc::engine::require_legacy_span_schedule_support(d);return all;
   }
   double pair_score(const Deduction &d) const {
-    std::vector<sc::engine::TracebackPair> emitted;
-    sc::engine::append_deduction_generated_pairs(d,*baseline.context,&emitted);
-    double value=0.; for(auto p:emitted) value+=pkfit::pair(sequence,p.i,p.j); return value;
+    return baseline.context->generated_pair_score(d, sequence);
   }
   double weight_at(const Deduction &d)const{return current->local->log_weight_for(d)+pair_score(d);}
   // Features of d; zero without unit evaluations when d reads no DP09 coordinate.
@@ -236,6 +236,26 @@ int main(){
         std::cout<<"{\"id\":"<<std::quoted(id)<<",\"backend\":"<<std::quoted(backend)
           <<",\"RT\":"<<rt<<",\"ordinary_branch_log_score\":"<<branch
           <<",\"ordinary_branch_energy_equivalent\":"<<-rt*branch<<'}';
+      }else if(command=="Q"){
+        std::string seq, scaffold, width;
+        sc::api::BeamConfig config;
+        require(bool(in >> seq >> scaffold >> width) &&
+            sc::cli::positive_beam_argument(width.c_str(), &config.beam_size), "invalid beam request");
+        Vec delta;
+        for (double &x : delta) require(bool(in >> x) && std::isfinite(x), "invalid displacement");
+        require(!(in >> extra), "extra fields");
+        ex::Restore restore;
+        sc::weights::pseudoknot_energy_defaults() = displaced(delta);
+        const auto result = ex::contrafold_fold(seq, scaffold, &config, false, true);
+        std::cout << "{\"id\":" << std::quoted(id) << ",\"beam\":" << config.beam_size
+                  << ",\"logZ\":" << result.log_partition << ",\"bpp\":[";
+        bool first = true;
+        for (const auto &pair : result.pairs) {
+          if (!first) std::cout << ',';
+          first = false;
+          std::cout << '[' << pair.i << ',' << pair.j << ',' << pair.union_probability << ']';
+        }
+        std::cout << "]}";
       }else if(command=="R"){
         std::string seq,g;require(bool(in>>seq>>g)&&!cases.count(id),"invalid registration");require(!(in>>extra),"extra fields");
         cases[id]=std::make_unique<Case>(seq,g);std::cout<<"{\"id\":"<<std::quoted(id)<<",\"registered\":true}";

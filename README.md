@@ -304,7 +304,8 @@ for the project's GPLv3 license and the bundled ViennaRNA terms.
 
 ## Optional CONTRAfold research backend
 
-An [experimental CONTRAfold/DP09 backend](experimental/contrafold/README.md)
-provides exact conditional base-pair probabilities and parameter derivatives.
-Build with `-DLINEARKNOT_BUILD_CONTRAFOLD=ON`. This optional interface is
-separate from the stable CLI and Python API and leaves their scoring unchanged.
+Build with `-DLINEARKNOT_BUILD_CONTRAFOLD=ON` to use CONTRAfold loop scores
+with DP09 pseudoknot parameters in `linearknot fold --energy-model contrafold`.
+Use `--beam 100 --bpp pairs.txt` for finite-beam pair probabilities, or
+`--exact` for a short-sequence control. The [backend guide](experimental/contrafold/README.md)
+also describes the sparse beam interface for fitted parameters and exact derivatives.

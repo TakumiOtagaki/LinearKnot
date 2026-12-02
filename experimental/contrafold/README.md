@@ -7,12 +7,9 @@ outside pass. A scaffold is a fixed, noncrossing set of base pairs that all
 conditional structures must contain. Base-pair probability (BPP) means the
 marginal probability of a pair in this conditional structure distribution.
 
-This is a research interface, separate from the stable `linearknot` command
-and Python API. Enabling the build option does not change their backend.
-The release contains original coefficients, not fitted research coefficients,
-RNet2 outputs or neural-network weights. It provides **exact conditional**
-BPP and parameter derivatives; it does not claim linear running time and
-does not include scaffold sampling or averaging over multiple scaffolds.
+An opt-in build exposes this model through `linearknot fold` and the
+research probe. The default coefficients come from CONTRAfold/DP09.
+Both interfaces condition on one supplied scaffold.
 
 ## Build and check
 
@@ -20,18 +17,34 @@ From the repository root, with CMake, a C/C++17 compiler and Python 3:
 
 ```sh
 cmake -S . -B build/cf -DLINEARKNOT_BUILD_CONTRAFOLD=ON -DLINEARKNOT_ENABLE_LTO=OFF
-cmake --build build/cf -j4 --target linearknot_contrafold_probe linearknot_contrafold_score
-ctest --test-dir build/cf -R '^contrafold_exact_backend$' --output-on-failure
+cmake --build build/cf -j4 --target linearknot linearknot_contrafold_probe linearknot_contrafold_score
+ctest --test-dir build/cf -R '^contrafold_(beam|exact)_backend$' --output-on-failure
 ```
 
-The option defaults to `OFF`. Both executables are under
-`build/cf/experimental/contrafold/`. The test needs only the Python standard
-library. It enumerates all allowed noncrossing structures of five short
+The option defaults to `OFF`. The probe and scorer are under
+`build/cf/experimental/contrafold/`. The tests need only the Python standard
+library. The exact test enumerates all allowed noncrossing structures of five short
 sequences and checks partition functions and BPP against an independent
 structure-tree scorer, then checks conditional scaffold pairs, crossing
 pairs, incident probability sums, twelve-coordinate BPP derivatives and
 structure-likelihood derivatives by finite differences. These checks are
 implementation checks, not a prediction-accuracy benchmark.
+
+## Finite-beam folding
+
+```sh
+build/cf/linearknot fold --energy-model contrafold --beam 100 \
+  --sequence GGGGGAACCAACCC --scaffold '((.....)).....' --bpp pairs.txt
+```
+
+The CLI reports the best structure and the energy equivalent of the log
+partition function at 37 °C. The BPP file uses one-based positions. Both
+searches use the selected loop and emitted-pair scores, including the
+ranking pilot and the reverse pass used for BPP. The default beam width
+is 100 with outer ranking. The same ranking, hairpin and ancestor limits
+as ordinary beam folding apply. `--exact` selects the unpruned exact
+schedule for short controls. Finite-width results approximate the conditional
+ensemble. Speed and accuracy depend on the sequence, scaffold and limits.
 
 ## Line-oriented protocol
 
@@ -61,6 +74,13 @@ energy-equivalent features; these are not all occurrence probabilities.
 `logZ` excludes scaffold-constant scores; fixed scaffold
 pairs still have BPP one. Different scaffolds' `logZ` values must not be used
 as their mixing probabilities without accounting for the model definition.
+
+For finite-beam BPP with fitted parameters, use
+`Q id sequence scaffold width d0 ... d11` directly. This one-shot request
+returns `beam`, `logZ` and sparse one-based `bpp`. It uses the default outer
+ranking and local limits. It requires no registration or exact chart and
+leaves registered cases and their derivative versions intact. Parameter
+derivatives and structure likelihoods use the existing exact protocol.
 
 The twelve displacements, in order, are:
 

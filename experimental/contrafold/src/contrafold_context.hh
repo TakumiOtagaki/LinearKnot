@@ -3,6 +3,7 @@
 
 #include "scfg2/engine/runtime_child_item.hh"
 #include "contra_scores.hh"
+#include "scfg2/engine/traceback_pairs.hh"
 
 #include "rna_pair_table.hh"
 #include "scfg2/weights/runtime_snapshot.hh"
@@ -39,7 +40,7 @@
 namespace cparty::scfg2::replay {
 
 template <bool LogDomain>
-class ContrafoldContext final : public engine::BasicExactWeightContext,
+class ContrafoldContext : public engine::BasicExactWeightContext,
                                        public weights::WTransitionContext,
                                        public weights::WITransitionContext,
                                        public weights::WIPTransitionContext,
@@ -58,6 +59,14 @@ class ContrafoldContext final : public engine::BasicExactWeightContext,
       WmbClosurePolicy policy = WmbClosurePolicy::RequireWeakClosure)
       : owner_(owner), wmb_closure_policy_(policy),
         tree_(owner_.scaffold(), owner_.length()) {}
+
+  double generated_pair_score(const deductions::Deduction &d, const std::string &sequence) const {
+    std::vector<engine::TracebackPair> emitted;
+    engine::append_deduction_generated_pairs(d, *this, &emitted);
+    double score = 0.;
+    for (const auto &pair : emitted) score += pkfit::pair(sequence, pair.i, pair.j);
+    return score;
+  }
 
   double exterior_unpaired_weight() const override {
     return project_log_factor(pkfit::external_unpaired_score());

@@ -13,6 +13,10 @@
 #include "scfg2/cli/cli_common.hh"
 #include "scfg2/cli/ranking_options.hh"
 
+#ifdef LINEARKNOT_HAS_CONTRAFOLD
+#include "fold.hh"
+#endif
+
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
@@ -34,6 +38,7 @@ struct Options {
   std::size_t beam = 100;
   cparty::scfg2::cli::RankingOptions ranking;
   bool exact = false;
+  bool contrafold = false;
   std::size_t max_hairpin_unpaired = 30;
   std::size_t max_case3_ancestor_depth = 30;
 };
@@ -47,6 +52,9 @@ void usage(std::ostream &os) {
         "  --bpp-cutoff P           only write pairs with probability >= P\n"
         "  --max-hairpin N          beam hairpin length cap (default 30)\n"
         "  --max-case3-depth N      beam CASE3 ancestor cap (default 30)\n";
+#ifdef LINEARKNOT_HAS_CONTRAFOLD
+  os << "  --energy-model MODEL     turner (default) or contrafold (CONTRAfold/DP09)\n";
+#endif
   cparty::scfg2::cli::RankingOptions::usage(os);
 }
 
@@ -87,6 +95,17 @@ bool parse_args(int argc, char **argv, Options *opt) {
         std::cerr << "error: beam size must be a positive integer\n";
         return false;
       }
+    } else if (arg == "--energy-model") {
+      if (!(v = value())) return false;
+      const std::string model(v);
+      if (model != "contrafold" && model != "turner") return false;
+      opt->contrafold = (model == "contrafold");
+#ifndef LINEARKNOT_HAS_CONTRAFOLD
+      if (opt->contrafold) {
+        std::cerr << "error: rebuild with -DLINEARKNOT_BUILD_CONTRAFOLD=ON\n";
+        return false;
+      }
+#endif
     } else if (arg == "--exact") {
       opt->exact = true;
     } else if (arg == "--max-hairpin") {
@@ -122,6 +141,27 @@ struct Prediction {
 Prediction predict(const Record &record, const Options &opt, bool want_bpp) {
   namespace api = cparty::scfg2::api;
   Prediction out;
+  api::BeamConfig config;
+  config.beam_size = opt.beam;
+  config.max_hairpin_unpaired = opt.max_hairpin_unpaired;
+  config.max_case3_ancestor_depth = opt.max_case3_ancestor_depth;
+  opt.ranking.apply(config);
+#ifdef LINEARKNOT_HAS_CONTRAFOLD
+  if (opt.contrafold) {
+    try {
+      auto fold = linearknot_experiment::contrafold_fold(record.sequence, record.scaffold,
+          opt.exact ? nullptr : &config, true, want_bpp);
+      out.union_structure = std::move(fold.structure);
+      out.mfe = fold.best_energy;
+      out.ensemble_free_energy = fold.ensemble_energy;
+      out.pairs = std::move(fold.pairs);
+      out.ok = true;
+    } catch (const std::exception &e) {
+      out.error = e.what();
+    }
+    return out;
+  }
+#endif
   if (opt.exact) {
     api::ExactSession session(record.sequence, record.scaffold);
     const auto best = session.viterbi();
@@ -148,11 +188,6 @@ Prediction predict(const Record &record, const Options &opt, bool want_bpp) {
       out.ensemble_free_energy = inside.ensemble_free_energy;
     }
   } else {
-    api::BeamConfig config;
-    config.beam_size = opt.beam;
-    config.max_hairpin_unpaired = opt.max_hairpin_unpaired;
-    config.max_case3_ancestor_depth = opt.max_case3_ancestor_depth;
-    opt.ranking.apply(config);
     api::BeamSession session(record.sequence, record.scaffold, config);
     const auto best = session.viterbi();
     if (!best.ok) {
