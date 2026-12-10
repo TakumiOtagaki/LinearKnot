@@ -43,8 +43,8 @@ PreparedRanking prepare_ranking(
     return out; // KeepAll has no ranking-dependent public selection.
   }
   out.pilot_width = pilot_width_for(main_width, exponent);
-  if (out.pilot_width > std::numeric_limits<std::size_t>::max() / 4)
-    throw std::invalid_argument("outer frontier width overflows");
+  const auto frontier_width = out.pilot_width > main_width / 4
+      ? main_width : 4 * out.pilot_width;
   if (out.widths.force_scaffold_derivation && !out.widths.forced_items) {
     out.widths.forced_items = replay::scaffold_only_derivation_items(ctx, n, out.widths);
   }
@@ -67,7 +67,7 @@ PreparedRanking prepare_ranking(
   // Finalized scores suffice for ranking. Validate predecessor links as their
   // targets finalize instead of retaining a second global link dictionary.
   auto guide = bounded_outer<Context, true, false>(pilot.chart, Item{NT::W, 1, n, -1, -1}, ctx,
-                             out.pilot_width, 4 * out.pilot_width, false, false,
+                             out.pilot_width, frontier_width, false, false,
                              out.widths.numeric_lookup_index);
   if (out.widths.memory_observer)
     out.widths.memory_observer(chart_memory(MemoryPhase::Outer, "guide_end",

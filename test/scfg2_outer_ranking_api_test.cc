@@ -264,9 +264,9 @@ int main() {
         const double z = check(sequence, scaffold, 20, mode, q);
         if (q == api::OuterPilotExponent::TwoThirds) {
           // Frozen direct pilot/outer/main composition, refreshed after
-          // multiloop closing patch0009 (caps30/30, b20, q=2/3).
+          // capping the novel frontier at b (caps30/30, b20, q=2/3).
           const double expected = mode == api::BeamRanking::Baseline
-              ? 56.550132047788956 : 60.715913333152933;
+              ? 56.550132047788956 : 60.71602962786901;
           require(close(z, expected, 1e-11), "public integration changed the frozen research root");
           if (mode == api::BeamRanking::Outer) {
             api::BeamSession implicit(sequence, scaffold, 20);
