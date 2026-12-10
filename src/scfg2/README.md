@@ -121,7 +121,7 @@ The same numeric opt-in reuses immutable turn, left-prefix and child-pair
 queries across V internal-loop parents. A shared predicate still checks
 all bounds and parent/right-prefix conditions. Custom contexts retain their
 original query order and exception points.
-Completion ranking reads the immutable sorted alpha rows and uses an indexed heap for
+The diagnostic bounded-max guide reads the immutable sorted alpha rows and uses an indexed heap for
 bounded maxima, reusing a deduction buffer between fully generated parents.
 Its canonical map mutation order, score/key cutoff, equal
 score predecessor rule and mandatory-state ownership remain unchanged.

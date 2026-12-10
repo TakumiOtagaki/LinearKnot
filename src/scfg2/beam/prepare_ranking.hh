@@ -3,6 +3,7 @@
 
 #include "scfg2/beam/pilot_outer.hh"
 #include "scfg2/beam/public_item_ranking.hh"
+#include "scfg2/beam/retained_outside.hh"
 
 namespace cparty::scfg2::beam {
 
@@ -43,8 +44,6 @@ PreparedRanking prepare_ranking(
     return out; // KeepAll has no ranking-dependent public selection.
   }
   out.pilot_width = pilot_width_for(main_width, exponent);
-  if (out.pilot_width > std::numeric_limits<std::size_t>::max() / 4)
-    throw std::invalid_argument("outer frontier width overflows");
   if (out.widths.force_scaffold_derivation && !out.widths.forced_items) {
     out.widths.forced_items = replay::scaffold_only_derivation_items(ctx, n, out.widths);
   }
@@ -58,24 +57,28 @@ PreparedRanking prepare_ranking(
   pilot_widths.memory_phase = MemoryPhase::Pilot;
   pilot_widths.numeric_lookup_index = out.widths.numeric_lookup_index;
   const auto pilot_start = Clock::now();
-  auto pilot = replay::run_w_final_vp_wmbp_online<Sum>(ctx, n, pilot_widths);
+  RetainedRuleAdmission<Sum> rules;
+  auto pilot = replay::run_w_final_vp_wmbp_online_observed<Sum>(ctx, n, pilot_widths, rules);
+  rules.finish(pilot.chart);
   out.pilot_seconds = seconds(pilot_start);
   const auto outer_start = Clock::now();
   if (out.widths.memory_observer)
     out.widths.memory_observer(chart_memory(MemoryPhase::Outer, "begin",
         out.pilot_width, n, pilot.chart));
-  // Finalized scores suffice for ranking. Validate predecessor links as their
-  // targets finalize instead of retaining a second global link dictionary.
-  auto guide = bounded_outer<Context, true, false>(pilot.chart, Item{NT::W, 1, n, -1, -1}, ctx,
-                             out.pilot_width, 4 * out.pilot_width, false, false,
-                             out.widths.numeric_lookup_index);
+  const Item root{NT::W, 1, n, -1, -1};
+  Chart guide(Sum::zero());
+  if (!Sum::is_zero(pilot.chart.get(root))) {
+    using Program = RetainedOutsideProgram<Sum, Context>;
+    Program program(n, pilot.chart, ctx, rules, pilot_widths);
+    guide = program.outside(root, typename Program::IgnoreDeduction{}, pilot_widths.numeric_lookup_index).beta;
+  }
   if (out.widths.memory_observer)
     out.widths.memory_observer(chart_memory(MemoryPhase::Outer, "guide_end",
-        out.pilot_width, n, guide.outer.values, true));
+        out.pilot_width, n, guide, true));
   out.outer_seconds = seconds(outer_start);
-  out.guide_items = guide.outer.values.values().size();
-  // No predecessor links or pilot Values survive into the main computation.
-  auto scores = std::make_shared<const Chart>(std::move(guide.outer.values));
+  out.guide_items = guide.values().size();
+  // Only log outside weights are needed to rank main candidates.
+  auto scores = std::make_shared<const Chart>(std::move(guide));
   out.ranking = [scores = std::move(scores)](
       const Item &item, double alpha, double existing) {
     return outer_priority(scores->get(item), alpha, existing);

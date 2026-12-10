@@ -103,11 +103,11 @@ BeamSession session(sequence, scaffold_g, config);
 ### Outer and baseline ranking
 
 The finite-beam default is **Outer**. A LogSumExp pilot of width
-`p=ceil(b^(2/3))` builds bounded max completion-context scores `h_p(s)`.
-Public main candidates use `log alpha(s) + log h_p(s)` when a guide value is
-available, and keep their previous priority when it is absent. The candidate
-need not have appeared in the pilot. `OuterPilotExponent::Half` selects
-`p=ceil(sqrt(b))`; the additional guide frontier is fixed at `4p`.
+`p=ceil(b^(2/3))` records its retained rules and computes sum-product
+outside weights on that same forest. A public main candidate with positive
+pilot outside weight is ranked by `log alpha_main + log beta_pilot`.
+Candidates absent from the pilot or unreachable from its root use their
+previous priority. `OuterPilotExponent::Half` selects `p=ceil(sqrt(b))`.
 Private partial-product selectors and WMB's raw internal view keep their
 existing selection. The guide affects retention, not thermodynamic weights.
 
@@ -140,11 +140,10 @@ and BE prefix FIFO ordering with the same guide. Sampling and subopt
 build their factorized forest from the guided LogSumExp execution.
 Posterior decoding replays the same alpha-ranked execution with selected traces.
 
-The guide adds O(np) saved scores under the bounded guide assumptions.
-Its conditional construction bound is O(np² log(p+2)), contained in O(nb²)
-for either fixed exponent; this is not a whole-pipeline proof including
-scheduling, forced exceptions and outputs. Benchmark the complete pilot,
-outer and main computation. Reported elapsed times include any preparation
+The guide caches at most one outside score per retained pilot state.
+Construction runs the pilot inside and regenerates its admitted deductions
+for the reverse pass. Benchmark the complete pilot, outside and main computation.
+Reported elapsed times include any preparation
 performed by that call; CLI wall time includes preparation even when Viterbi
 constructs the guide first. Subsequent session calls reuse it. `BeamWorkStats`
 counts the main DP, excluding pilot/guide work. Standalone sampling/profile/decoding

@@ -184,8 +184,9 @@ class RetainedOutsideProgram {
   };
 
   template <class Observer = IgnoreDeduction>
-  Result outside(const Key &root, Observer &&observe = {}) {
+  Result outside(const Key &root, Observer &&observe = {}, bool index_beta = false) {
     Result result;
+    if (index_beta) result.beta = Chart(S::zero(), nullptr, 0, n_);
     result.vpr_beta = vpr_.empty_outside();
     result.btail_beta = btail_.empty_outside();
     result.beta.set(root, S::one());

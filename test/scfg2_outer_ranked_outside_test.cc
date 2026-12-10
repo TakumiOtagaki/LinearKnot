@@ -67,6 +67,41 @@ void preparation_boundaries() {
   }
 }
 
+// Differentiate the pilot's actual arithmetic graph, independently of the
+// retained-rule reverse pass used by prepare_ranking.
+void check_pilot_guide() {
+  std::string seq = "GCGCGCGCGCGCGCGCGCGCGCGC", scaffold(seq.size(), '.');
+  weights::RuntimeSnapshot owner(seq, scaffold);
+  replay::WFinalLogWeightContext ctx(owner);
+  const auto n = static_cast<cand_pos_t>(seq.size());
+  auto widths = replay::WFinalVpWmbpOnlineWidths::uniform(8);
+  const auto prepared = beam::prepare_ranking(ctx, n, widths, 8, beam::RankingMode::Outer);
+  auto pilot = replay::WFinalVpWmbpOnlineWidths::uniform(prepared.pilot_width);
+  pilot.forced_items = prepared.widths.forced_items;
+  pilot.max_hairpin_unpaired = widths.max_hairpin_unpaired;
+  pilot.max_case3_ancestor_depth = widths.max_case3_ancestor_depth;
+  semirings::LogSumExpTape tape;
+  const auto run = [&] {
+    T::Scope scope(tape);
+    return replay::run_w_final_vp_wmbp_online<T>(ctx, n, pilot);
+  }();
+  const auto root = run.chart.get({NT::W, 1, n, -1, -1});
+  const auto adjoints = tape.reverse(root.node);
+  constexpr double main_alpha = 2.0, fallback = -123.0;
+  std::size_t reachable = 0;
+  for (const auto &[item, value] : run.chart.values()) {
+    const double mass = adjoints.at(value.node);
+    const double expected = mass > 0
+        ? main_alpha + std::log(mass) + root.log_value - value.log_value
+        : fallback;
+    require(same_log(prepared.ranking(item, main_alpha, fallback), expected),
+            "pilot ranking differs from the pilot tape outside");
+    if (mass > 0) ++reachable;
+  }
+  require(reachable > 1 && reachable == prepared.guide_items,
+          "guide should cover exactly the root-reachable pilot states");
+}
+
 void view_and_fifo_witness() {
   engine::Chart<double> chart(S::zero());
   const Key high{NT::WMB, 1, 12, -1, -1}, guided{NT::WMB, 2, 12, -1, -1};
@@ -189,6 +224,7 @@ int main() {
   try {
     setenv("CPARTY_FIXED_ENERGY_PARAM_FILE", "params/rna_Turner04.par", 1);
     preparation_boundaries();
+    check_pilot_guide();
     view_and_fifo_witness();
     std::vector<std::pair<std::string, std::string>> inputs{
       {"GGAAACGAAACC", "((...)(...))"},
