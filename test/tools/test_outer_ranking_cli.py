@@ -144,7 +144,7 @@ with tempfile.TemporaryDirectory() as directory:
         assert math.isclose(access_values[i - 1][1], 1.0 - stem, abs_tol=2e-9)
     for program in ["subopt", "mea", "centroid"]:
         result = run(program, *args, *PROGRAMS[program])
-        assert math.isclose(stats_root(result), 60.715913323849691, abs_tol=1e-11)
+        assert math.isclose(stats_root(result), 60.71602962786901, abs_tol=1e-11)
         assert "ranking=outer" in result.stderr
 
     batch = directory / "batch.txt"

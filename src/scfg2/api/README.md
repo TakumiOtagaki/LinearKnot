@@ -107,7 +107,8 @@ The finite-beam default is **Outer**. A LogSumExp pilot of width
 Public main candidates use `log alpha(s) + log h_p(s)` when a guide value is
 available, and keep their previous priority when it is absent. The candidate
 need not have appeared in the pilot. `OuterPilotExponent::Half` selects
-`p=ceil(sqrt(b))`; the additional guide frontier is fixed at `4p`.
+`p=ceil(sqrt(b))`; the guide keeps up to `min(4p,b)` additional states per
+(span length, nonterminal), alongside reached states with pilot inside weights.
 Private partial-product selectors and WMB's raw internal view keep their
 existing selection. The guide affects retention, not thermodynamic weights.
 
