@@ -452,11 +452,14 @@ struct Result { Outer outer; Work work; };
 // releases the link with that pending pool. Higher groups are already final
 // because every offer requires target < g. TrackLinks=true retains the original
 // linked guide and post-pass validation for observations/differential tests.
-template <class Context, bool Optimize = true, bool TrackLinks = true>
+// SumContexts gathers every offer to a child before selecting a group's novel
+// states. A summed score has no single predecessor link.
+template <class Context, bool Optimize = true, bool TrackLinks = true, bool SumContexts = false>
 outer_detail::Result bounded_outer(const outer_detail::Chart &pilot, const outer_detail::Item &root,
     Context &ctx, std::size_t proposal_width, std::size_t frontier_width,
     bool validate = false, bool profile = false, bool numeric_lookup_index = false) {
   using namespace outer_detail;
+  static_assert(!SumContexts || !TrackLinks, "sum guides cannot track a single predecessor");
   const auto start = Clock::now();
   Result result;
   auto &out = result.outer;
@@ -477,7 +480,13 @@ outer_detail::Result bounded_outer(const outer_detail::Chart &pilot, const outer
     for (std::size_t f = 0; f < families; ++f)
       pools[static_cast<std::size_t>(span) * families + phase[f]]
           .enable_trusted_primary_span_index(static_cast<NT>(f), span);
-  pools.at(group(root)).offer(root, 0, {root, 0}, true, frontier_width);
+  std::vector<ItemMap> partial_sums;
+  if constexpr (SumContexts) {
+    partial_sums.resize(pools.size());
+    partial_sums[group(root)].emplace(root, 0);
+  } else {
+    pools.at(group(root)).offer(root, 0, {root, 0}, true, frontier_width);
+  }
   std::size_t pending = 1;
   out.peak_pending = out.peak_guide_states = 1;
   sc::engine::AllLocalWeightModel<Context> weights(&ctx);
@@ -489,6 +498,16 @@ outer_detail::Result bounded_outer(const outer_detail::Chart &pilot, const outer
   std::size_t validated_links = 0;
   if (profile) result.work.preparation_seconds = seconds(start);
   for (int g = static_cast<int>(pools.size()) - 1; g >= 0; --g) {
+    if constexpr (SumContexts) {
+      // All contributing parents are in higher groups and are now final.
+      auto completed = std::move(partial_sums[g]);
+      pending -= completed.size();
+      for (const auto &[key, score] : completed) {
+        const bool mandatory = sc::deductions::ItemKeyEq{}(key, root) || proposals.get_alpha(key) != zero;
+        pools[g].offer(key, score, {root, 0}, mandatory, frontier_width);
+      }
+      pending += pools[g].entries.size();
+    }
     // No mirror pointer may outlive ownership by its canonical pool map.
     pools[g].disable_trusted_index();
     auto parents = std::move(pools[g].entries);
@@ -498,7 +517,7 @@ outer_detail::Result bounded_outer(const outer_detail::Chart &pilot, const outer
       out.values.set(parent, entry.value);
       if (!sc::deductions::ItemKeyEq{}(parent, root)) {
         if constexpr (TrackLinks) out.links.emplace(parent, entry.link);
-        else {
+        else if constexpr (!SumContexts) {
           const auto &link = entry.link;
           const double parent_value = out.values.get(link.parent);
           if (group(link.parent) <= group(parent) || parent_value == zero ||
@@ -554,10 +573,17 @@ outer_detail::Result bounded_outer(const outer_detail::Chart &pilot, const outer
           throw std::runtime_error("bounded guide weight/order violation");
         ++count; ++out.eligible; ++out.selected;
         ++out.eligible_rules.at(static_cast<std::size_t>(d.rule));
-        auto &pool = pools[target];
-        const auto old = pool.entries.size();
-        pool.offer(child, entry.value + edge, {parent, edge}, mandatory, frontier_width, Optimize);
-        pending -= old; pending += pool.entries.size();
+        if constexpr (SumContexts) {
+          const auto score = entry.value + edge;
+          auto [slot, inserted] = partial_sums[target].try_emplace(child, score);
+          if (inserted) ++pending;
+          else slot->second = Sum::plus(slot->second, score);
+        } else {
+          auto &pool = pools[target];
+          const auto old = pool.entries.size();
+          pool.offer(child, entry.value + edge, {parent, edge}, mandatory, frontier_width, Optimize);
+          pending -= old; pending += pool.entries.size();
+        }
         out.peak_pending = std::max(out.peak_pending, pending);
         out.peak_guide_states = std::max(out.peak_guide_states, out.values.values().size() + pending);
       };
@@ -621,7 +647,8 @@ outer_detail::Result bounded_outer(const outer_detail::Chart &pilot, const outer
   proposals.check_budget();
   const auto bound = result.work.guide_records + families * root.j * frontier_width;
   const auto predecessor_count = TrackLinks ? out.links.size() : validated_links;
-  if (pending || out.peak_guide_states > bound || predecessor_count + 1 != out.values.values().size())
+  if (pending || out.values.values().size() > bound ||
+      (!SumContexts && (out.peak_guide_states > bound || predecessor_count + 1 != out.values.values().size())))
     throw std::runtime_error("bounded guide state/connectivity budget violated");
   if constexpr (TrackLinks) for (const auto &[child, link] : out.links) {
     const double parent_value = out.values.get(link.parent);
