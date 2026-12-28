@@ -60,6 +60,17 @@ class ContrafoldContext : public engine::BasicExactWeightContext,
       : owner_(owner), wmb_closure_policy_(policy),
         tree_(owner_.scaffold(), owner_.length()) {}
 
+  // Fixed-pair terms have no owner among the generated pair emissions.
+  // Restore them once at the root for absolute scores, never per rule.
+  double scaffold_pair_score() const {
+    double score = 0.;
+    for (cand_pos_t i = 1; i <= owner_.length(); ++i) {
+      const auto j = pair_partner(i);
+      if (j > i) score += pkfit::pair(owner_.sequence(), i, j);
+    }
+    return score;
+  }
+
   double generated_pair_score(const deductions::Deduction &d, const std::string &sequence) const {
     std::vector<engine::TracebackPair> emitted;
     engine::append_deduction_generated_pairs(d, *this, &emitted);

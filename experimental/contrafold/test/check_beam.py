@@ -67,3 +67,48 @@ for seq, scaffold in [("GCGAAACGCGAAACGC", "." * 16), ("GGGGGAACCAACCC", "((....
         assert probabilities[1, 9] == probabilities[2, 8] == 1
         assert abs(wide_moved["logZ"] - wide["logZ"]) > 1e-4
         assert "(([[[..))..]]]" in exact_text  # best structure includes crossing pairs
+
+# Restore the scaffold constant once, after inference. The target contains
+# two G-C pairs on one side of the crossing and one on the other.
+seq = "GAAAGAAACAAAGAAACAAAC"
+for delta in [zero, moved]:
+    weights = []
+    for g, target in [("(.......)...(.......)", "(...[...)...(...]...)"),
+                      ("....(...........)....", "[...(...]...[...)...]")]:
+        _, exact, fixed, wide = probe_results([
+            f"R a {seq} {g}", f"E a {delta}", f"L a {target}",
+            f"Q q {seq} {g} 100 {delta}"])
+        w = fixed["target_log_weight_with_scaffold_pairs"]
+        weights.append(w)
+        for result in (exact, wide):
+            assert math.isclose(result["scaffold_pair_score"], g.count("(")*1.544290641,
+                                abs_tol=2e-7)
+            assert abs(result["logZ_with_scaffold_pairs"] - result["logZ"]
+                       - result["scaffold_pair_score"]) < 1e-10
+        assert abs(w - exact["logZ_with_scaffold_pairs"] - fixed["log_probability"]) < 1e-10
+    assert abs(weights[0] - weights[1]) < 1e-10
+
+for mode in [("--exact",), ("--beam", "1")]:
+    g = "(.......)...(.......)"
+    a, pa = fold(seq, g, *mode)
+    b, pb = fold(seq, g, *mode, "--include-scaffold-pairs")
+    assert pa == pb
+    assert a.splitlines()[3].split()[0] == b.splitlines()[3].split()[0]
+    for i, precision in [(3, .011), (4, .00011)]:
+        def energy(text):
+            fields = text.splitlines()[i].split()
+            return float(fields[-1].strip("()") if i == 3 else fields[-2])
+        assert abs(energy(b) - energy(a) + exact["RT"] * 2 * 1.544290641) < precision
+
+# A crossing interval spans an ordinary pair generated in a sibling branch.
+seq = "GAAAGAAAGAAACAAAGAAACAAACAAAC"
+g = "....(...........(.......)...)"
+target = "[...(...[...]...(...]...)...)"
+commands = [f"R x {seq} {g}"]
+for shift in [0., 1e-5, -1e-5]:
+    commands += [f"E x {shift} " + "0 " * 11, f"L x {target}"]
+_, _, center, _, plus, _, minus = probe_results(commands)
+assert center["reachable"]
+assert abs(center["log_probability"] + 9.505014857872016) < 1e-9
+diff = (plus["log_probability"] - minus["log_probability"]) / 2e-5
+assert abs(diff - center["gradient_log_probability"][0]) < 1e-7

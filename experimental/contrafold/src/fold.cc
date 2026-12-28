@@ -62,6 +62,8 @@ FoldResult contrafold_fold(const std::string &sequence, const std::string &scaff
   const auto n = owner.length();
   const sc::deductions::ItemKey root{sc::grammar::NonTerminal::W, 1, n, -1, -1};
   FoldResult out{};
+  out.scaffold_pair_score = ctx.scaffold_pair_score();
+  out.scaffold_pair_energy = owner.partition_free_energy_from_log_weight(out.scaffold_pair_score);
   const auto partition = [&](const auto &chart) {
     out.log_partition = chart.get(root);
     if (!std::isfinite(out.log_partition)) throw std::runtime_error("unreachable partition root");

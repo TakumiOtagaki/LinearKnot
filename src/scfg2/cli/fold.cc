@@ -39,6 +39,7 @@ struct Options {
   cparty::scfg2::cli::RankingOptions ranking;
   bool exact = false;
   bool contrafold = false;
+  bool include_scaffold_pairs = false;
   std::size_t max_hairpin_unpaired = 30;
   std::size_t max_case3_ancestor_depth = 30;
 };
@@ -53,6 +54,7 @@ void usage(std::ostream &os) {
         "  --max-hairpin N          beam hairpin length cap (default 30)\n"
         "  --max-case3-depth N      beam CASE3 ancestor cap (default 30)\n";
 #ifdef LINEARKNOT_HAS_CONTRAFOLD
+  os << "  --include-scaffold-pairs  restore fixed pair scores in CONTRAfold energies\n";
   os << "  --energy-model MODEL     turner (default) or contrafold (CONTRAfold/DP09)\n";
 #endif
   cparty::scfg2::cli::RankingOptions::usage(os);
@@ -95,6 +97,8 @@ bool parse_args(int argc, char **argv, Options *opt) {
         std::cerr << "error: beam size must be a positive integer\n";
         return false;
       }
+    } else if (arg == "--include-scaffold-pairs") {
+      opt->include_scaffold_pairs = true;
     } else if (arg == "--energy-model") {
       if (!(v = value())) return false;
       const std::string model(v);
@@ -124,6 +128,7 @@ bool parse_args(int argc, char **argv, Options *opt) {
     std::cerr << "error: " << ranking_error << '\n';
     return false;
   }
+  if (opt->include_scaffold_pairs && !opt->contrafold) return false;
   if (opt->input.empty() == opt->sequence.empty()) return false;
   if (!opt->sequence.empty() && opt->scaffold.empty()) return false;
   return true;
@@ -152,8 +157,9 @@ Prediction predict(const Record &record, const Options &opt, bool want_bpp) {
       auto fold = linearknot_experiment::contrafold_fold(record.sequence, record.scaffold,
           opt.exact ? nullptr : &config, true, want_bpp);
       out.union_structure = std::move(fold.structure);
-      out.mfe = fold.best_energy;
-      out.ensemble_free_energy = fold.ensemble_energy;
+      const double offset = opt.include_scaffold_pairs ? fold.scaffold_pair_energy : 0.;
+      out.mfe = fold.best_energy + offset;
+      out.ensemble_free_energy = fold.ensemble_energy + offset;
       out.pairs = std::move(fold.pairs);
       out.ok = true;
     } catch (const std::exception &e) {

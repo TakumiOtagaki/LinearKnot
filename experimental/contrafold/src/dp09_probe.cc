@@ -99,6 +99,11 @@ struct Case {
     auto all=sc::deductions::generate_exact_basic_deductions_for_item(item,*baseline.context);
     for(const auto &d:all)sc::engine::require_legacy_span_schedule_support(d);return all;
   }
+  void print_partition(double z) const {
+    const double offset = baseline.context->scaffold_pair_score();
+    std::cout << ",\"logZ\":" << z << ",\"scaffold_pair_score\":" << offset
+              << ",\"logZ_with_scaffold_pairs\":" << z + offset;
+  }
   double pair_score(const Deduction &d) const {
     return baseline.context->generated_pair_score(d, sequence);
   }
@@ -139,7 +144,7 @@ struct Case {
     for(auto p:bpp.pairs)probability[p.i*(n+1)+p.j]=p.union_probability;
     ++version;
     const double seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
-    std::cout<<"{\"id\":"<<std::quoted(id)<<",\"version\":"<<version<<",\"logZ\":"<<log_z<<",\"RT\":"<<rt<<",\"seconds\":"<<seconds;
+    std::cout<<"{\"id\":"<<std::quoted(id)<<",\"version\":"<<version;print_partition(log_z);std::cout<<",\"RT\":"<<rt<<",\"seconds\":"<<seconds;
     if(with_features){std::cout<<",\"expected_feature\":";vector_json(expected);}
     std::cout<<",\"bpp\":[";bool first=true;
     for(int i=1;i<=n;++i)for(int j=i+1;j<=n;++j)if(double p=probability[i*(n+1)+j];p>0.){
@@ -191,7 +196,11 @@ struct Case {
     if(compatible){
       const sc::engine::GeneratedTargetIndex target(sc::engine::generated_traceback_pairs(sc::api::detail::to_traceback_pairs(pairs),*baseline.context));
       const auto gen=[&](const Item &i){auto all=generate(i);std::vector<Deduction> out;
-        for(const auto&d:all)if(target.exactly_partitions(d,*baseline.context))out.push_back(d);return out;};
+        // A crossing interval can span pairs emitted by a sibling branch.
+        for (const auto &d : all)
+          if (target.matches_local_emissions(d, *baseline.context)) out.push_back(d);
+        return out;
+      };
       const auto weight=[&](const Deduction&d){return sc::weights::LogWeight{weight_at(d)};};
       const auto inside=sc::engine::run_schedule<Sum>(schedule,gen,weight);target_z=inside.get(root);
       if(std::isfinite(target_z)){
@@ -206,13 +215,16 @@ struct Case {
     }
     std::cout<<"{\"id\":"<<std::quoted(id)<<",\"reachable\":"<<(std::isfinite(target_z)?"true":"false")<<",\"log_probability\":";
     if(std::isfinite(target_z))std::cout<<target_z-log_z;else std::cout<<"null";
+    std::cout << ",\"target_log_weight_with_scaffold_pairs\":";
+    if (std::isfinite(target_z)) std::cout << target_z + baseline.context->scaffold_pair_score();
+    else std::cout << "null";
     std::cout<<",\"gradient_log_probability\":";vector_json(grad);std::cout<<'}';
   }
   void truth(const std::string &id,int k,double step){
     ex::Snapshot changed(sequence,g,stepped(k,step));
     const auto inside=sc::engine::run_schedule<Sum>(schedule,[&](const Item &i){return generate(i);},
       [&](const Deduction &d){return sc::weights::LogWeight{changed.local->log_weight_for(d)+pair_score(d)};});
-    std::cout<<"{\"id\":"<<std::quoted(id)<<",\"coordinate\":"<<std::quoted(NAMES[k])<<",\"step\":"<<step<<",\"logZ\":"<<inside.get(root)<<'}';
+    std::cout<<"{\"id\":"<<std::quoted(id)<<",\"coordinate\":"<<std::quoted(NAMES[k])<<",\"step\":"<<step;print_partition(inside.get(root));std::cout<<'}';
   }
 };
 
@@ -248,7 +260,10 @@ int main(){
         sc::weights::pseudoknot_energy_defaults() = displaced(delta);
         const auto result = ex::contrafold_fold(seq, scaffold, &config, false, true);
         std::cout << "{\"id\":" << std::quoted(id) << ",\"beam\":" << config.beam_size
-                  << ",\"logZ\":" << result.log_partition << ",\"bpp\":[";
+                  << ",\"logZ\":" << result.log_partition
+                  << ",\"scaffold_pair_score\":" << result.scaffold_pair_score
+                  << ",\"logZ_with_scaffold_pairs\":" << result.log_partition + result.scaffold_pair_score
+                  << ",\"bpp\":[";
         bool first = true;
         for (const auto &pair : result.pairs) {
           if (!first) std::cout << ',';

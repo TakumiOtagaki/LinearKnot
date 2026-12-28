@@ -64,6 +64,16 @@ def main():
         metadata = send('M metadata')
         assert metadata['backend'] == 'contrafold-pk-v2'
         assert abs(metadata['ordinary_branch_log_score'] + .9253883752) < 1e-12
+        # All three canonical pair types, compared to an independent loop walk.
+        for seq in ("GAAAC", "AAAAU", "GAAAU"):
+            ref = float(subprocess.check_output([args.score], input=seq+" (...)\n", text=True))
+            send("R fixed " + seq + " (...)")
+            e = evaluate("fixed", zero)
+            t = send("L fixed (...)")
+            assert abs(e["logZ_with_scaffold_pairs"] - ref) < 1e-10
+            assert abs(t["target_log_weight_with_scaffold_pairs"] - ref) < 1e-10
+            assert send("L fixed .....")["target_log_weight_with_scaffold_pairs"] is None
+            send("D fixed")
         for k, seq in enumerate(['GGGGGAACCAACCC', 'GCGAAACGAAACGC', 'GGAAACGAAACCC',
                                  'ACGUACGUACGUACGUAC', 'GCGAAACGCGAAACGC']):
             structures = nested(seq)

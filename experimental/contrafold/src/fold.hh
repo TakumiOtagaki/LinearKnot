@@ -5,6 +5,8 @@
 namespace linearknot_experiment {
 
 struct FoldResult {
+  double scaffold_pair_score;
+  double scaffold_pair_energy;
   double log_partition;
   double ensemble_energy;
   double best_energy;

@@ -147,3 +147,36 @@ a complete unrestricted pseudoknot ensemble. The default weak-closure and
 legacy span-support restrictions are retained. No other research model,
 dataset, decoder, scaffold-retention policy or learned correction is part
 of this backend snapshot.
+
+## Comparing the same union across scaffolds
+
+For sequence x and scaffold G let C(G) be the sum of the CONTRAfold
+base-pair log scores of the fixed pairs in G. The inference kernel scores
+the loops and the pairs emitted while extending G. Accordingly, C(G)
+is constant over every candidate in a conditional run. Add it exactly
+once at the root to recover scores that include every pair of the union.
+Adding the same constant to numerator and denominator leaves log
+probabilities, base-pair marginals and their derivatives unchanged.
+
+* `E`, `B`, `Q` and `T` keep the original `logZ` and also report
+  `scaffold_pair_score` and `logZ_with_scaffold_pairs = logZ + C(G)`.
+* `L` reports `target_log_weight_with_scaffold_pairs` for reachable targets
+  and null otherwise. This is the log of the sum of weights of the
+  target's derivations, including C(G). Subtract the corresponding
+  `logZ_with_scaffold_pairs` to obtain the conditional log probability.
+* `fold --energy-model contrafold --include-scaffold-pairs` adds
+  −RT C(G) to both reported energies. This optional output conversion
+  does not change beam ranking, predicted pairs or probability files.
+  These quantities use CONTRAfold scores converted to energy units.
+
+The target weight is the quantity to check across valid decompositions
+of one structure. Different scaffolds generally admit different extensions,
+so their partition functions and conditional probabilities can differ
+even when the target weights agree. Neither partition function specifies
+a prior distribution over scaffolds.
+
+For full-target requests, the probe checks locally emitted pairs and
+unpaired positions. The previous interval-ownership check could reject
+a reachable target when a crossing interval spanned a pair generated in
+a sibling branch. This correction affects constrained `L` requests. It
+does not change the unconstrained fold, partition or BPP computation.
