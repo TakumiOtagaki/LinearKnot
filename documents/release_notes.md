@@ -1,5 +1,25 @@
 # Release notes
 
+## 0.3.0
+
+The optional CONTRAfold-v2 / DP09 backend now supports beam and exact
+folding through `linearknot fold --energy-model contrafold`. Enable it in
+a source checkout with `-DLINEARKNOT_BUILD_CONTRAFOLD=ON`. The default build
+and default Turner scoring remain unchanged. See the
+[backend guide](../experimental/contrafold/README.md) for sparse
+base-pair probabilities and the new beam request.
+
+The CONTRAfold probe now checks the pairs and unpaired positions emitted
+by each rule when computing a full-target likelihood. Earlier versions
+could incorrectly reject a reachable target spanning multiple branches.
+Recompute affected target likelihoods and their gradients. Unconstrained
+pair probabilities are unaffected by this fix.
+
+Use `--include-scaffold-pairs` to include the fixed base-pair terms in
+the reported CONTRAfold energies. The probe provides corresponding
+log weights alongside the original conditional values. Predictions and
+conditional probabilities are independent of this display option.
+
 ## 0.2.3
 
 An optional CONTRAfold-v2 / DP09 research backend now provides exact
