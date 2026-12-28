@@ -22,7 +22,7 @@ SampleStreamResult sample_with(const std::string &sequence,
                          const std::string &scaffold,
                          std::size_t count,
                          std::uint64_t seed,
-                         WmbClosurePolicy policy,
+                         WmbClosurePolicy policy, EnergyConvention convention,
                          const SampleConsumer &consumer, RunFn &&run_inside) {
   const auto started = std::chrono::steady_clock::now();
   SampleStreamResult out;
@@ -31,7 +31,7 @@ SampleStreamResult sample_with(const std::string &sequence,
     try {
       std::string seq = sequence;
       std::string g = scaffold;
-      weights::RuntimeSnapshot pf(seq, g);
+      weights::RuntimeSnapshot pf(seq, g, {2, convention});
       replay::WFinalLogWeightContext ctx(pf, policy);
       const auto n = static_cast<cand_pos_t>(sequence.size());
       Graph graph;
@@ -105,7 +105,7 @@ SampleStreamResult exact_sample_each(const std::string &sequence,
   return sample_with<semirings::TapeLogSumExpSemiring,
                      semirings::LogSumExpTape, sampling::TapeStructureSampler>(
                      sequence, scaffold_structure, count, seed,
-                     policy, consumer,
+                     policy, EnergyConvention::CParty, consumer,
                      [](auto &ctx, cand_pos_t n) {
                        const auto schedule =
                            engine::build_pkfree_basic_exact_schedule(n, ctx);
@@ -149,7 +149,7 @@ SampleStreamResult beam_sample_each(const std::string &sequence,
                          semirings::FactorizedInsideGraph,
                          sampling::FactorizedStructureSampler>(
       sequence, scaffold_structure, count, seed,
-      config.wmb_closure_policy, consumer,
+      config.wmb_closure_policy, config.energy_convention, consumer,
       [&](auto &ctx, cand_pos_t n) {
         return detail::run_beam_inside<semirings::FactorizedLogSumExpSemiring>(
             ctx, n, config).chart;

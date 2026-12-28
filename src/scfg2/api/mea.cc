@@ -97,7 +97,7 @@ PosteriorDecodingResult beam_decode(const std::string &sequence, const std::stri
   } else if (detail::validate_session_inputs(sequence, scaffold, &out.error)) {
     try {
       std::string seq = sequence, g = scaffold;
-      weights::RuntimeSnapshot owner(seq, g);
+      weights::RuntimeSnapshot owner(seq, g, {2, config.energy_convention});
       replay::WFinalLogWeightContext ctx(owner, config.wmb_closure_policy);
       const auto n = static_cast<cand_pos_t>(sequence.size());
       const deductions::ItemKey root{grammar::NonTerminal::W, 1, n, -1, -1};

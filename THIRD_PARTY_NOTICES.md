@@ -82,3 +82,8 @@ use/modification subject to its conditions, including attribution and limits
 on fee-based redistribution. The root GPL text does not relicense these files.
 They are used only when the optional backend is enabled and are not added to
 the stable Python package by this change.
+
+The optional Knotergy convention extends the bundled ViennaRNA parameter
+builder in `src/ViennaRNA/params/params.c` with a clipped end-term option
+for log tables. The comparison script invokes a separately installed
+Knotergy executable. No Knotergy source or binary is bundled.

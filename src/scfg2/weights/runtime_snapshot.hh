@@ -2,6 +2,7 @@
 #define CPARTY_SCFG2_WEIGHTS_RUNTIME_SNAPSHOT_HH
 
 #include "scfg2/types.hh"
+#include "scfg2/grammar/model_policy.hh"
 #include "scfg2/weights/internal_loop.hh"
 #include "scfg2/weights/pseudoknot_parameters.hh"
 
@@ -17,6 +18,8 @@ namespace cparty::scfg2::weights {
 
 struct RuntimeOptions {
   int dangles = 2;
+  EnergyConvention convention = EnergyConvention::CParty;
+  bool unrestricted_internal_loops = false;
 };
 
 // Owns normalized sequence, fixed scaffold and a parameter snapshot. Folding,
@@ -29,6 +32,8 @@ class RuntimeSnapshot {
   RuntimeSnapshot(const RuntimeSnapshot &) = delete;
   RuntimeSnapshot &operator=(const RuntimeSnapshot &) = delete;
 
+  EnergyConvention energy_convention() const { return convention_; }
+  bool unrestricted_internal_loops() const { return unrestricted_; }
   cand_pos_t length() const { return static_cast<cand_pos_t>(sequence_.size()); }
   const std::string &sequence() const { return sequence_; }
   const std::string &scaffold() const { return scaffold_; }
@@ -48,6 +53,8 @@ class RuntimeSnapshot {
   std::string sequence_, scaffold_;
   std::unique_ptr<vrna_exp_param_t, decltype(&std::free)> parameters_{nullptr, &std::free};
   std::unique_ptr<short[], decltype(&std::free)> encoded_{nullptr, &std::free}, adjacent_{nullptr, &std::free};
+  EnergyConvention convention_;
+  bool unrestricted_;
   PseudoknotEnergies model_;
   PseudoknotFactors log_pk_;
   InternalLoopExtrapolation extrapolation_;

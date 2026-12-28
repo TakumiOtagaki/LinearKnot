@@ -230,6 +230,7 @@ vrna_exp_params(vrna_md_t *md);
 
 /* Internal scfg2 adapter. exp* fields are LOG weights; never pass to exp_E_*. */
 vrna_exp_param_t *cparty_log_pf_parameters(vrna_md_t *md);
+vrna_exp_param_t *cparty_log_pf_parameters_clipped(int dangles);
 vrna_exp_param_t *cparty_log_pf_parameters_for_globals(int dangles);
 
 

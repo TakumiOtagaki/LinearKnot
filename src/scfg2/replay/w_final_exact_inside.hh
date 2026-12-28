@@ -62,6 +62,14 @@ class WFinalInsideContext final : public engine::BasicExactWeightContext,
     return unit();
   }
 
+  bool unrestricted_internal_loops() const override {
+    return owner_.unrestricted_internal_loops();
+  }
+
+  bool allow_minimal_wmbp() const override {
+    return owner_.energy_convention() == EnergyConvention::Knotergy;
+  }
+
   WmbClosurePolicy wmb_closure_policy() const override {
     return wmb_closure_policy_;
   }
@@ -410,7 +418,7 @@ class WFinalInsideContext final : public engine::BasicExactWeightContext,
     if (!type) return impossible();
     return project_log_factor(weights::log_hairpin(j-i-1, type, owner_.adjacent_base(i+1),
         owner_.adjacent_base(j-1), owner_.sequence().c_str()+i-1,
-        owner_.log_pf_parameters()));
+        owner_.log_pf_parameters(), owner_.energy_convention() == EnergyConvention::Knotergy));
   }
   double internal_log_factor(cand_pos_t i, cand_pos_t j, cand_pos_t k, cand_pos_t l) const {
     return weights::log_internal_loop(k-i-1,j-l-1,
@@ -418,7 +426,8 @@ class WFinalInsideContext final : public engine::BasicExactWeightContext,
         cparty::rna::reverse_pair_type(cparty::rna::pair_type_for(owner_.encoded_base(k),owner_.encoded_base(l))),
         owner_.adjacent_base(i+1),owner_.adjacent_base(j-1),
         owner_.adjacent_base(k-1),owner_.adjacent_base(l+1),
-        owner_.log_pf_parameters(), owner_.loop_extrapolation());
+        owner_.log_pf_parameters(), owner_.loop_extrapolation(),
+        owner_.energy_convention() == EnergyConvention::Knotergy);
   }
   double internal_factor(cand_pos_t i, cand_pos_t j, cand_pos_t k, cand_pos_t l) const {
     return project_log_factor(internal_log_factor(i,j,k,l));

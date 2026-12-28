@@ -13,9 +13,13 @@ namespace cparty::scfg2::weights {
 // P is built by cparty_log_pf_parameters: exp* fields store log weights.
 // Preserve the bundled PF helper branches, not integer MFE energy semantics.
 inline double log_hairpin(int u, int type, short si, short sj,
-                          const char *sequence, const vrna_exp_param_t &p) {
+                          const char *sequence, const vrna_exp_param_t &p,
+                          bool truncate_extension = false) {
   double q = p.exphairpin[std::min(u, 30)];
-  if (u > 30) q -= p.lxc * std::log(u / 30.) * 10. / p.kT;
+  if (u > 30) {
+    const double extension = p.lxc * std::log(u / 30.);
+    q -= (truncate_extension ? std::trunc(extension) : extension) * 10. / p.kT;
+  }
   if (u < 3) return q;
   if (sequence && p.model_details.special_hp) {
     if (u == 4) {
@@ -41,13 +45,13 @@ inline double log_hairpin(int u, int type, short si, short sj,
 
 inline double log_internal_loop(int u1, int u2, int type, int type2,
     short si, short sj, short sp, short sq, const vrna_exp_param_t &p,
-    const InternalLoopExtrapolation &extended) {
+    const InternalLoopExtrapolation &extended, bool truncate_extension = false) {
   const int ul = std::max(u1, u2), us = std::min(u1, u2), size = u1 + u2;
   if (ul == 0) return p.expstack[type][type2];
   if (p.model_details.noGUclosure &&
       (type == 3 || type == 4 || type2 == 3 || type2 == 4)) return log_zero;
   const auto round = [&](double value) {
-    return p.model_details.pf_smooth ? value : std::trunc(value);
+    return p.model_details.pf_smooth && !truncate_extension ? value : std::trunc(value);
   };
   if (size > MAXLOOP) {
     const double initiation = round((us == 0 ? extended.bulge_energy_30 :

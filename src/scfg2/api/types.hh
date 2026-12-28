@@ -5,6 +5,7 @@
 
 namespace cparty::scfg2::api {
 
+using ::cparty::scfg2::EnergyConvention;
 using ::cparty::scfg2::WmbClosurePolicy;
 
 // Public base-pair coordinates are 1-based and inclusive. Pair-list inputs

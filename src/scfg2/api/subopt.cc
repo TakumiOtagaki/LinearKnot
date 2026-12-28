@@ -16,7 +16,7 @@ namespace {
 template <class Run>
 SuboptStreamResult enumerate_with(const std::string &sequence, const std::string &scaffold,
                             SuboptConfig config, std::size_t beam_size,
-                            WmbClosurePolicy policy, const SuboptConsumer &consumer, Run &&run_inside) {
+                            WmbClosurePolicy policy, EnergyConvention convention, const SuboptConsumer &consumer, Run &&run_inside) {
   const auto started = std::chrono::steady_clock::now();
   SuboptStreamResult out;
   out.wmb_closure_policy = policy;
@@ -29,7 +29,7 @@ SuboptStreamResult enumerate_with(const std::string &sequence, const std::string
   else if (detail::validate_session_inputs(sequence, scaffold, &out.error)) {
     try {
       std::string seq = sequence, g = scaffold;
-      weights::RuntimeSnapshot owner(seq, g);
+      weights::RuntimeSnapshot owner(seq, g, {2, convention});
       replay::WFinalLogWeightContext ctx(owner, policy);
       const auto n = static_cast<cand_pos_t>(sequence.size());
       using S = semirings::FactorizedLogSumExpSemiring;
@@ -139,7 +139,7 @@ SuboptResult collect_subopt(RunEach &&run_each) {
 
 SuboptStreamResult exact_subopt_each(const std::string &sequence, const std::string &scaffold,
                           const SuboptConsumer &consumer, SuboptConfig config, WmbClosurePolicy policy) {
-  return enumerate_with(sequence, scaffold, config, 0, policy, consumer, [](auto &ctx, cand_pos_t n) {
+  return enumerate_with(sequence, scaffold, config, 0, policy, EnergyConvention::CParty, consumer, [](auto &ctx, cand_pos_t n) {
     return replay::run_w_final_exact_dp_schedule<semirings::FactorizedLogSumExpSemiring>(
         engine::build_pkfree_basic_exact_schedule(n, ctx), ctx,
         [](const deductions::Deduction &) { return true; },
@@ -156,7 +156,7 @@ SuboptStreamResult beam_subopt_each(const std::string &sequence, const std::stri
     out.error = config_error;
     return out;
   }
-  return enumerate_with(sequence, scaffold, config, beam.beam_size, beam.wmb_closure_policy, consumer,
+  return enumerate_with(sequence, scaffold, config, beam.beam_size, beam.wmb_closure_policy, beam.energy_convention, consumer,
                          [&](auto &ctx, cand_pos_t n) {
     return detail::run_beam_inside<semirings::FactorizedLogSumExpSemiring>(
         ctx, n, beam).chart;

@@ -124,7 +124,7 @@ BeamInsideResult BeamSession::inside() {
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, config_.energy_convention});
     replay::WFinalLogWeightContext ctx(pf, config_.wmb_closure_policy);
     const auto n = static_cast<cand_pos_t>(sequence_.size());
     const auto &prepared = prepared_ranking(ranking_cache_, ctx, n, config_);
@@ -170,7 +170,7 @@ BeamOutsideResult BeamSession::outside() const {
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, config_.energy_convention});
     replay::WFinalLogWeightContext ctx(pf, config_.wmb_closure_policy);
     const auto n = static_cast<cand_pos_t>(sequence_.size());
     using S = semirings::LogSumExpSemiring;
@@ -233,7 +233,7 @@ BeamViterbiResult BeamSession::viterbi() const {
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, config_.energy_convention});
     replay::WFinalLogWeightContext ctx(pf, config_.wmb_closure_policy);
     const auto n = static_cast<cand_pos_t>(sequence_.size());
     const auto &prepared = prepared_ranking(ranking_cache_, ctx, n, config_);
@@ -281,7 +281,7 @@ BeamProbabilityResult BeamSession::probability(
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, config_.energy_convention});
     replay::WFinalLogWeightContext ctx(pf, config_.wmb_closure_policy);
     const auto n = static_cast<cand_pos_t>(sequence_.size());
     const auto traceback_pairs = detail::to_traceback_pairs(target_pairs);

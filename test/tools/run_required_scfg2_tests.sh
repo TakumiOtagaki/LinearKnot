@@ -46,6 +46,7 @@ targets=(
   scfg2_vp_internal_border_regression_test
   scfg2_wmbp_be_availability_test
   scfg2_exact_inside_oracle_test
+  scfg2_knotergy_test
   scfg2_wmb_closure_policy_test
   scfg2_constrained_small_n_grouping_test
   scfg2_pk_profiles_oracle_test

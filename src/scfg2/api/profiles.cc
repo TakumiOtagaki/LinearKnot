@@ -94,7 +94,7 @@ StructuralProfileResult beam_structural_profiles(
   auto out = timed(sequence, scaffold_structure, access_lengths, config.wmb_closure_policy, [&] {
     return profiles::beam_profiles(sequence, scaffold_structure, detail::beam_widths(config),
         window_lengths(access_lengths), config.wmb_closure_policy,
-        config.ranking, config.outer_pilot_exponent, by_loop);
+        config.ranking, config.outer_pilot_exponent, by_loop, config.energy_convention);
   });
   out.beam_size = config.beam_size;
   return out;

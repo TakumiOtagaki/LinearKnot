@@ -248,11 +248,11 @@ inline ProfileResult beam_profiles(const std::string &sequence,
     WmbClosurePolicy policy = WmbClosurePolicy::RequireWeakClosure,
     beam::RankingMode ranking_mode = beam::RankingMode::Baseline,
     beam::PilotExponent exponent = beam::PilotExponent::TwoThirds,
-    bool by_loop = false) {
+    bool by_loop = false, EnergyConvention convention = EnergyConvention::CParty) {
   using S = semirings::LogSumExpSemiring;
   using NT = grammar::NonTerminal;
   std::string seq = sequence, g = scaffold;
-  weights::RuntimeSnapshot pf(seq, g);
+  weights::RuntimeSnapshot pf(seq, g, {2, convention});
   replay::WFinalLogWeightContext ctx(pf, policy);
   const auto n = static_cast<cand_pos_t>(sequence.size());
   const auto prepared = beam::prepare_ranking(ctx, n, widths, widths.v, ranking_mode, exponent);

@@ -231,8 +231,10 @@ inline bool exact_v_family_active(const PairabilityContext &ctx,
 
 inline bool exact_round_pseudoloop_region_active(const PairabilityContext &ctx,
                                                  cand_pos_t i,
-                                                 cand_pos_t j) {
-  if ((j - i - 1) <= ctx.turn()) {
+                                                 cand_pos_t j,
+                                                 bool partial = false) {
+  // A partial WMBP may consist solely of VP(i,j) with exactly TURN bases inside.
+  if ((j - i - 1) < ctx.turn() + (partial && ctx.allow_minimal_wmbp() ? 0 : 1)) {
     return false;
   }
   const cand_pos_t pair_i = ctx.pair_round(i);
@@ -354,7 +356,7 @@ inline bool exact_vp_recursive_split_allows(
 inline bool exact_wmbp_item_active(const ItemKey &item,
                                    const PairabilityContext &ctx) {
   return item.nonterminal == grammar::NonTerminal::WMBP &&
-         exact_round_pseudoloop_region_active(ctx, item.i, item.j);
+         exact_round_pseudoloop_region_active(ctx, item.i, item.j, true);
 }
 
 inline bool exact_wmv_wmp_stem_parent_allows(
@@ -674,11 +676,12 @@ inline bool exact_v_internal_split_allows_impl(const ItemKey &parent,
       !exact_v_pairing_state_allows_impl(ctx, parent.i, parent.j)) {
     return false;
   }
-  const cand_pos_t max_k = std::min(parent.j - ctx.turn() - 2, parent.i + MAXLOOP + 1);
+  const cand_pos_t limit = ctx.unrestricted_internal_loops() ? parent.j - parent.i : MAXLOOP;
+  const cand_pos_t max_k = std::min(parent.j - ctx.turn() - 2, parent.i + limit + 1);
   if (k < parent.i + 1 || k > max_k) return false;
   if (ctx.unpaired_prefix(k - 1) < (k - parent.i - 1)) return false;
   const cand_pos_t min_l =
-      std::max(k + ctx.turn() + 1 + MAXLOOP + 2, k + parent.j - parent.i) - MAXLOOP - 2;
+      std::max(k + ctx.turn() + 1 + limit + 2, k + parent.j - parent.i) - limit - 2;
   if (l < min_l || l > parent.j - 1) return false;
   if (ctx.unpaired_prefix(parent.j - 1) < (parent.j - l - 1)) return false;
   return ctx.can_pair(k, l);
@@ -704,6 +707,7 @@ class ExactVInternalChildQueryCache {
       : ctx_(ctx), k_(k), l_(l), turn_(ctx.turn()), left_up_(left_up),
         pairable_(ctx.can_pair(k, l)) {}
 
+  bool unrestricted_internal_loops() const { return false; }  // bounded beam agenda
   cand_pos_t turn() const { return turn_; }
   cand_pos_t pair_partner(cand_pos_t pos) const { return ctx_.pair_partner(pos); }
   cand_pos_t unpaired_prefix(cand_pos_t pos) const {
@@ -730,13 +734,14 @@ inline bool exact_vp_internal_loop_split_allows(const ItemKey &parent,
   const cand_pos_t min_borders =
       std::min(std::max(ctx.border_Bp(parent.i, parent.j), cand_pos_t(0)),
                std::max(ctx.border_b(parent.i, parent.j), cand_pos_t(0)));
-  const cand_pos_t edge_i = std::min(parent.i + MAXLOOP + 1, parent.j - ctx.turn() - 1);
+  const cand_pos_t limit = ctx.unrestricted_internal_loops() ? parent.j - parent.i : MAXLOOP;
+  const cand_pos_t edge_i = std::min(parent.i + limit + 1, parent.j - ctx.turn() - 1);
   const cand_pos_t max_k = std::min(min_borders > 0 ? min_borders - 1 : edge_i, edge_i);
   if (k < parent.i + 1 || k > max_k) return false;
   if (!ctx.is_unpaired(k) || !ctx.is_empty_region(parent.i, k)) return false;
   cand_pos_t max_borders =
       std::max(ctx.border_bp(parent.i, parent.j), ctx.border_B(parent.i, parent.j));
-  max_borders = std::max(max_borders, k + parent.j - parent.i - MAXLOOP - 2);
+  max_borders = std::max(max_borders, k + parent.j - parent.i - limit - 2);
   if (l <= max_borders || l > parent.j - 1) return false;
   if (k == parent.i + 1 && l == parent.j - 1) return false;
   return ctx.is_unpaired(l) && ctx.is_empty_region(l, parent.j) && ctx.can_pair(k, l);
@@ -1098,7 +1103,8 @@ inline void append_exact_basic_deductions(
         return;
       }
       {
-        const auto domain = vp_internal_loop_domain(ctx, parent.i, parent.j, MAXLOOP);
+        const cand_pos_t limit = ctx.unrestricted_internal_loops() ? parent.j - parent.i : MAXLOOP;
+        const auto domain = vp_internal_loop_domain(ctx, parent.i, parent.j, limit);
         for (cand_pos_t k = domain.first_left; k <= domain.last_left; ++k) {
           if (!ctx.is_unpaired(k) || !ctx.is_empty_region(parent.i, k)) {
             continue;
@@ -1252,13 +1258,14 @@ inline void append_exact_basic_deductions(
         return;
       }
       {
-        const cand_pos_t max_k = std::min(parent.j - ctx.turn() - 2, parent.i + MAXLOOP + 1);
+        const cand_pos_t limit = ctx.unrestricted_internal_loops() ? parent.j - parent.i : MAXLOOP;
+        const cand_pos_t max_k = std::min(parent.j - ctx.turn() - 2, parent.i + limit + 1);
         for (cand_pos_t k = parent.i + 1; k <= max_k; ++k) {
           if (ctx.unpaired_prefix(k - 1) < (k - parent.i - 1)) {
             continue;
           }
           const cand_pos_t min_l =
-              std::max(k + ctx.turn() + 1 + MAXLOOP + 2, k + parent.j - parent.i) - MAXLOOP - 2;
+              std::max(k + ctx.turn() + 1 + limit + 2, k + parent.j - parent.i) - limit - 2;
           for (cand_pos_t l = parent.j - 1; l >= min_l; --l) {
             if (ctx.unpaired_prefix(parent.j - 1) < (parent.j - l - 1)) {
               continue;

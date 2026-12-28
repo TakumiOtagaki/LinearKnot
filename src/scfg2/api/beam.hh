@@ -31,6 +31,7 @@ struct BeamConfig {
   // additionally samples the forward scratch containers every N columns.
   beam::MemoryObserver memory_observer = {};
   std::size_t memory_column_interval = 0;
+  EnergyConvention energy_convention = EnergyConvention::CParty;
 };
 
 struct BeamFamilyWork {

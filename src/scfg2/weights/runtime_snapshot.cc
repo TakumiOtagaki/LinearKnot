@@ -32,9 +32,10 @@ void validate_input(const std::string &sequence, const std::string &scaffold) {
 RuntimeSnapshot::RuntimeSnapshot(const std::string &sequence, const std::string &scaffold,
                                  RuntimeOptions options)
     : sequence_(normalize_rna_sequence(sequence)), scaffold_(scaffold),
+      convention_(options.convention), unrestricted_(options.unrestricted_internal_loops),
       model_(pseudoknot_energy_defaults()) {
   validate_input(sequence, scaffold);
-  parameters_.reset(runtime_pf_parameters(options.dangles));
+  parameters_.reset(runtime_pf_parameters(options.dangles, convention_ == EnergyConvention::Knotergy));
   if (!parameters_) throw std::runtime_error("cannot create ViennaRNA parameter snapshot");
   parameters_->model_details.dangles = options.dangles;
   make_pair_matrix();
@@ -45,6 +46,7 @@ RuntimeSnapshot::RuntimeSnapshot(const std::string &sequence, const std::string 
   extrapolation_ = {temperature_energy(bulge37[30], bulgedH[30], ratio),
       temperature_energy(internal_loop37[30], internal_loopdH[30], ratio),
       temperature_energy(ninio37, niniodH, ratio), static_cast<double>(MAX_NINIO)};
+  if (convention_ == EnergyConvention::Knotergy) model_.multiloop_branch = ML_intern37;
   initialize_factors();
 }
 

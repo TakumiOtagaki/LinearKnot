@@ -47,6 +47,7 @@ include(cmake/BundledViennaRNA.cmake)
 linearknot_add_bundled_vienna()
 
 set(SCFG2_EXACT_RUNTIME_SOURCES
+  src/scfg2/api/structure.cc
   src/scfg2/api/exact.cc
   src/scfg2/weights/runtime_snapshot.cc
   src/scfg2/storage/exact_store.cc
@@ -150,6 +151,13 @@ add_custom_target(
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(scfg2_knotergy_probe EXCLUDE_FROM_ALL test/tools/knotergy_probe.cc)
+  target_link_libraries(scfg2_knotergy_probe PRIVATE LinearKnot::scfg2_exact)
+  add_executable(scfg2_knotergy_test test/scfg2_knotergy_test.cc)
+  target_link_libraries(scfg2_knotergy_test PRIVATE LinearKnot::scfg2_beam)
+  add_test(NAME scfg2_knotergy COMMAND scfg2_knotergy_test)
+  set_tests_properties(scfg2_knotergy PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
   add_executable(scfg2_exact_numeric_execution_test test/scfg2_exact_numeric_execution_test.cc)
   target_link_libraries(scfg2_exact_numeric_execution_test PRIVATE LinearKnot::scfg2_exact)
   add_test(NAME scfg2_exact_numeric_execution COMMAND scfg2_exact_numeric_execution_test)

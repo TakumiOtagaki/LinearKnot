@@ -86,7 +86,10 @@ struct ProbabilityResult {
 class ExactSession {
  public:
   ExactSession(std::string sequence, std::string scaffold_structure,
-               WmbClosurePolicy policy = WmbClosurePolicy::RequireWeakClosure);
+               WmbClosurePolicy policy = WmbClosurePolicy::RequireWeakClosure,
+               EnergyConvention convention = EnergyConvention::CParty);
+  ExactSession(std::string sequence, std::string scaffold_structure, EnergyConvention convention);
+  EnergyConvention energy_convention() const { return convention_; }
 
   const std::string &sequence() const;
   const std::string &scaffold_structure() const;
@@ -112,6 +115,7 @@ class ExactSession {
   std::string sequence_;
   std::string scaffold_structure_;
   WmbClosurePolicy wmb_closure_policy_;
+  EnergyConvention convention_;
   std::optional<InsideResult> inside_cache_;
 };
 

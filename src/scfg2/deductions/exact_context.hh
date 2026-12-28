@@ -10,6 +10,8 @@ class PairabilityContext {
  public:
   virtual ~PairabilityContext() = default;
 
+  virtual bool unrestricted_internal_loops() const { return false; }
+  virtual bool allow_minimal_wmbp() const { return false; }
   virtual WmbClosurePolicy wmb_closure_policy() const {
     return WmbClosurePolicy::RequireWeakClosure;
   }

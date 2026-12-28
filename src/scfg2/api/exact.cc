@@ -19,10 +19,15 @@ using detail::to_traceback_pairs;
 using detail::validate_pair_map;
 
 ExactSession::ExactSession(std::string sequence, std::string scaffold_structure,
-                           WmbClosurePolicy policy)
+                           WmbClosurePolicy policy, EnergyConvention convention)
     : sequence_(std::move(sequence)),
       scaffold_structure_(std::move(scaffold_structure)),
-      wmb_closure_policy_(policy) {}
+      wmb_closure_policy_(policy), convention_(convention) {}
+
+ExactSession::ExactSession(std::string sequence, std::string scaffold_structure,
+                           EnergyConvention convention)
+    : ExactSession(std::move(sequence), std::move(scaffold_structure),
+                   WmbClosurePolicy::RequireWeakClosure, convention) {}
 
 WmbClosurePolicy ExactSession::wmb_closure_policy() const {
   return wmb_closure_policy_;
@@ -45,7 +50,7 @@ InsideResult ExactSession::inside() {
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, convention_, convention_ == EnergyConvention::Knotergy});
     replay::WFinalLogWeightContext ctx(pf, wmb_closure_policy_);
     const auto n = static_cast<cand_pos_t>(sequence_.size());
     const auto chart = replay::run_w_final_exact_dp_schedule<semirings::LogSumExpSemiring>(
@@ -77,7 +82,7 @@ OutsideResult ExactSession::outside() const {
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, convention_, convention_ == EnergyConvention::Knotergy});
     replay::WFinalLogWeightContext ctx(pf, wmb_closure_policy_);
     const auto n = static_cast<cand_pos_t>(sequence_.size());
     const auto schedule =
@@ -135,7 +140,7 @@ ViterbiResult ExactSession::viterbi() const {
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, convention_, convention_ == EnergyConvention::Knotergy});
     const auto result = replay::run_w_final_exact_viterbi_traceback<true>(pf, wmb_closure_policy_);
     out.log_weight = result.run.chart.get(result.root);
     out.weight = std::exp(out.log_weight);
@@ -172,7 +177,7 @@ EnergyEvaluationResult ExactSession::evaluate_energy(
   try {
     std::string sequence = sequence_;
     std::string scaffold = scaffold_structure_;
-    weights::RuntimeSnapshot pf(sequence, scaffold);
+    weights::RuntimeSnapshot pf(sequence, scaffold, {2, convention_, convention_ == EnergyConvention::Knotergy});
     const auto result =
         replay::run_w_final_exact_output_constrained_viterbi_traceback<true>(
             pf, to_traceback_pairs(target_pairs), wmb_closure_policy_);

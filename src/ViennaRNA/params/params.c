@@ -573,10 +573,10 @@ get_scaled_params(vrna_md_t *md)
 /* Shared PF rounding/smoothing: log tables never form exp(energy) first. */
 #define LOCAL_FACTOR(X) (log_domain ? (X) : exp(X))
 #define LOCAL_BF(G,H,T,K) ((log_domain && (G) == INF) ? -INFINITY : LOCAL_FACTOR(-TRUNC_MAYBE((double)RESCALE_dG(G,H,T))*10./(K)))
-#define LOCAL_BF_SMOOTH(G,H,T,K) LOCAL_FACTOR(SMOOTH(-TRUNC_MAYBE((double)RESCALE_dG(G,H,T)))*10./(K))
+#define LOCAL_BF_SMOOTH(G,H,T,K) LOCAL_FACTOR((clip_ends ? CLIP_NEGATIVE(-TRUNC_MAYBE((double)RESCALE_dG(G,H,T))) : SMOOTH(-TRUNC_MAYBE((double)RESCALE_dG(G,H,T))))*10./(K))
 PRIVATE vrna_exp_param_t *
 get_scaled_pf_params_impl(vrna_md_t *md,
-                          double pfs, int log_domain)
+                          double pfs, int log_domain, int clip_ends)
 {
   unsigned int      i, j, k, l;
   int               pf_smooth;
@@ -763,14 +763,24 @@ get_scaled_pf_params_impl(vrna_md_t *md,
 PRIVATE vrna_exp_param_t *
 get_scaled_exp_params(vrna_md_t *md, double pfs)
 {
-  return get_scaled_pf_params_impl(md, pfs, 0);
+  return get_scaled_pf_params_impl(md, pfs, 0, 0);
 }
 
 /* scfg2 boundary only: every exp* field contains a LOG weight. */
 vrna_exp_param_t *
 cparty_log_pf_parameters(vrna_md_t *md)
 {
-  return get_scaled_pf_params_impl(md, 1., 1);
+  return get_scaled_pf_params_impl(md, 1., 1, 0);
+}
+
+/* Clip destabilizing end terms only. Do not truncate other PF parameters. */
+vrna_exp_param_t *
+cparty_log_pf_parameters_clipped(int dangles)
+{
+  vrna_md_t md;
+  set_model_details(&md);
+  md.dangles = dangles;
+  return get_scaled_pf_params_impl(&md, 1., 1, 1);
 }
 
 vrna_exp_param_t *
@@ -779,7 +789,7 @@ cparty_log_pf_parameters_for_globals(int dangles)
   vrna_md_t md;
   set_model_details(&md);
   md.dangles = dangles;
-  return get_scaled_pf_params_impl(&md, 1., 1);
+  return get_scaled_pf_params_impl(&md, 1., 1, 0);
 }
 
 

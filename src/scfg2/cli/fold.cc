@@ -10,6 +10,7 @@
 
 #include "scfg2/api/beam.hh"
 #include "scfg2/api/exact.hh"
+#include "scfg2/api/structure.hh"
 #include "scfg2/cli/cli_common.hh"
 #include "scfg2/cli/ranking_options.hh"
 
@@ -30,10 +31,14 @@ struct Options {
   std::string sequence;
   std::string scaffold;
   std::string bpp;
+  std::string additional;
+  bool score = false;
+  bool inference = false;
   double bpp_cutoff = 0.0;
   std::size_t beam = 100;
   cparty::scfg2::cli::RankingOptions ranking;
   bool exact = false;
+  cparty::scfg2::api::EnergyConvention convention = cparty::scfg2::api::EnergyConvention::CParty;
   std::size_t max_hairpin_unpaired = 30;
   std::size_t max_case3_ancestor_depth = 30;
 };
@@ -42,7 +47,9 @@ void usage(std::ostream &os) {
   os << "Usage: linearknot fold [options] (-i FILE | --sequence SEQ --scaffold G)\n"
         "  -i, --input FILE         records: [>name] / sequence / scaffold G\n"
         "  -b, --beam N             beam size (default 100)\n"
-        "  --exact                  exact cubic-time computation (no beam)\n"
+        "  --energy-convention cparty|knotergy  Turner/DP09 convention (default cparty)\n"
+        "  --score-additional H     direct fixed-union energy (knotergy, single record)\n"
+        "  --exact                  no beam (Knotergy allows long internal loops, O(n^4))\n"
         "  --bpp FILE               write base-pair probabilities to FILE\n"
         "  --bpp-cutoff P           only write pairs with probability >= P\n"
         "  --max-hairpin N          beam hairpin length cap (default 30)\n"
@@ -57,6 +64,8 @@ bool parse_args(int argc, char **argv, Options *opt) {
       return a + 1 < argc ? argv[++a] : nullptr;
     };
     const char *v = nullptr;
+    if (arg != "--sequence" && arg != "--scaffold" && arg != "--score-additional" &&
+        arg != "--energy-convention") opt->inference = true;
     if (cparty::scfg2::cli::RankingOptions::recognizes(arg)) {
       std::string error;
       if (!opt->ranking.parse(arg, value(), &error)) {
@@ -75,6 +84,10 @@ bool parse_args(int argc, char **argv, Options *opt) {
     } else if (arg == "--scaffold") {
       if (!(v = value())) return false;
       opt->scaffold = v;
+    } else if (arg == "--score-additional") {
+      if (!(v = value())) return false;
+      opt->score = true;
+      opt->additional = v;
     } else if (arg == "--bpp") {
       if (!(v = value())) return false;
       opt->bpp = v;
@@ -87,6 +100,12 @@ bool parse_args(int argc, char **argv, Options *opt) {
         std::cerr << "error: beam size must be a positive integer\n";
         return false;
       }
+    } else if (arg == "--energy-convention") {
+      if (!(v = value())) return false;
+      using cparty::scfg2::api::EnergyConvention;
+      if (std::string(v) == "knotergy") opt->convention = EnergyConvention::Knotergy;
+      else if (std::string(v) == "cparty") opt->convention = EnergyConvention::CParty;
+      else { std::cerr << "expected cparty or knotergy\n"; return false; }
     } else if (arg == "--exact") {
       opt->exact = true;
     } else if (arg == "--max-hairpin") {
@@ -105,6 +124,8 @@ bool parse_args(int argc, char **argv, Options *opt) {
     std::cerr << "error: " << ranking_error << '\n';
     return false;
   }
+  if (opt->score && (opt->inference ||
+      opt->convention != cparty::scfg2::api::EnergyConvention::Knotergy)) return false;
   if (opt->input.empty() == opt->sequence.empty()) return false;
   if (!opt->sequence.empty() && opt->scaffold.empty()) return false;
   return true;
@@ -123,7 +144,7 @@ Prediction predict(const Record &record, const Options &opt, bool want_bpp) {
   namespace api = cparty::scfg2::api;
   Prediction out;
   if (opt.exact) {
-    api::ExactSession session(record.sequence, record.scaffold);
+    api::ExactSession session(record.sequence, record.scaffold, opt.convention);
     const auto best = session.viterbi();
     if (!best.ok) {
       out.error = best.error;
@@ -149,6 +170,7 @@ Prediction predict(const Record &record, const Options &opt, bool want_bpp) {
     }
   } else {
     api::BeamConfig config;
+    config.energy_convention = opt.convention;
     config.beam_size = opt.beam;
     config.max_hairpin_unpaired = opt.max_hairpin_unpaired;
     config.max_case3_ancestor_depth = opt.max_case3_ancestor_depth;
@@ -193,6 +215,15 @@ int cparty::scfg2::cli::run_fold(int argc, char **argv) {
   if (!parse_args(argc, argv, &opt)) {
     usage(std::cerr);
     return EXIT_FAILURE;
+  }
+  if (opt.score) {
+    auto result = cparty::scfg2::api::score_structure(opt.sequence, opt.scaffold, opt.additional);
+    if (!result.ok) {
+      std::cerr << "error: " << result.error << "\n";
+      return EXIT_FAILURE;
+    }
+    std::cout << std::setprecision(15) << "fixed_energy_kcal_mol\t" << result.energy << "\n";
+    return EXIT_SUCCESS;
   }
   std::vector<Record> records;
   if (!opt.input.empty()) {

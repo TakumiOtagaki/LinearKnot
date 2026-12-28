@@ -279,3 +279,11 @@ VP recursive cases 6–9 use the complete legacy border ranges. A single
 maximal scaffold pair does not contract that sum to its endpoint. This is a
 deduction/admission correction shared by exact and beam; the VP split local
 factor and energy ownership are unchanged.
+
+## Optional Knotergy convention
+
+The snapshot uses the Turner parameter file's ordinary multiloop branch
+cost, clips destabilizing helix ends, and truncates the logarithmic
+long-loop extension in hundredths of a kcal/mol. Both folding and the
+fixed-union API share the log-weight context and DP09 parameters. See the
+[comparison protocol](../../../documents/knotergy.md).

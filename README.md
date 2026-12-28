@@ -308,3 +308,20 @@ An [experimental CONTRAfold/DP09 backend](experimental/contrafold/README.md)
 provides exact conditional base-pair probabilities and parameter derivatives.
 Build with `-DLINEARKNOT_BUILD_CONTRAFOLD=ON`. This optional interface is
 separate from the stable CLI and Python API and leaves their scoring unchanged.
+
+## Comparing energies with Knotergy
+
+The optional Turner 2004 / Dirks–Pierce 2009 convention is selected per
+`fold` invocation. The default remains `cparty`. From a source checkout:
+
+```sh
+export CPARTY_FIXED_ENERGY_PARAM_FILE="$PWD/params/rna_Turner04.par"
+build/linearknot fold --energy-convention knotergy --sequence GGAACC --scaffold '(...).' --score-additional '.[...]'
+build/linearknot fold --energy-convention knotergy --sequence GGAACC --scaffold '(...).' --exact
+```
+
+The first command scores a supplied union (3.66 kcal/mol). The second
+predicts an extension and computes the conditional ensemble free energy.
+A fixed score does not imply membership in that ensemble. See
+[the API and validation procedure](documents/knotergy.md) for scope,
+long-loop costs and randomized comparison against an external executable.

@@ -3,6 +3,8 @@
 
 namespace cparty::scfg2 {
 
+enum class EnergyConvention { CParty, Knotergy };
+
 // Only the domain of completed WMB changes. WMBP/WMBW remain partial
 // band-chain carriers; local weights (including Psm ownership) are unchanged.
 enum class WmbClosurePolicy {
