@@ -1,6 +1,8 @@
 #ifndef CPARTY_SCFG2_BEAM_WMB_REGENERATED_BTAIL_CELLS_HH
 #define CPARTY_SCFG2_BEAM_WMB_REGENERATED_BTAIL_CELLS_HH
 
+#include "scfg2/beam/public_item_ranking.hh"
+#include "scfg2/beam/right_boundary_item_frontier.hh"
 #include "scfg2/beam/wmb_retained_agenda.hh"
 #include "scfg2/engine/chart.hh"
 
@@ -18,12 +20,30 @@ class WmbRegeneratedBtailCells {
   template <class Chart, class Context, class StartsFn>
   static WmbRegeneratedBtailCells from_retained_chart(
       cand_pos_t n, const Chart &inside, const Context &ctx,
-      StartsFn &&starts, std::size_t width) {
+      StartsFn &&starts, std::size_t width,
+      const PublicItemRanking &ranking = {}) {
     WmbRegeneratedBtailCells out;
     out.n_ = n;
-    for (cand_pos_t t = 2; t <= n; ++t)
-      out.store_.build(t, inside, ctx, starts(grammar::NonTerminal::WI, t - 1),
+    using NT = grammar::NonTerminal;
+    std::vector<RankedRightBoundaryItem> ranked;
+    std::vector<cand_pos_t> wi;
+    for (cand_pos_t t = 2; t <= n; ++t) {
+      if (ctx.pair_partner(t) < 1 || ctx.pair_partner(t) >= t) continue;
+      // Forward accumulates each BTAIL in WI frontier order. Coordinate
+      // order can change a log sum by one ulp and swap a beam winner.
+      // WMBP order only interleaves different accumulators.
+      ranked.clear();
+      wi.clear();
+      for (auto i : starts(NT::WI, t - 1)) {
+        const deductions::ItemKey key{NT::WI, i, t - 1, -1, -1};
+        const double raw = Semiring::priority(inside.get(key));
+        ranked.push_back({key, ranking ? ranking(key, raw, raw) : raw});
+      }
+      std::sort(ranked.begin(), ranked.end(), right_boundary_item_rank_before);
+      for (const auto &entry : ranked) wi.push_back(entry.item.i);
+      out.store_.build(t, inside, ctx, wi,
           [&](cand_pos_t k) -> const auto & { return starts(grammar::NonTerminal::WMBP, k); }, width);
+    }
     return out;
   }
 

@@ -1079,6 +1079,8 @@ if(BUILD_TESTING)
   add_test(NAME scfg2_vpr_regenerated_base_cells COMMAND scfg2_vpr_regenerated_base_cells_test)
   add_test(NAME scfg2_wmb_regenerated_btail_cells COMMAND scfg2_wmb_regenerated_btail_cells_test)
   add_test(NAME scfg2_retained_outside COMMAND scfg2_retained_outside_test)
+  set_tests_properties(scfg2_wmb_regenerated_btail_cells scfg2_retained_outside
+    PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME scfg2_static_range_minimum COMMAND scfg2_static_range_minimum_test)
   add_test(NAME scfg2_beam_scaffold_forcing COMMAND scfg2_beam_scaffold_forcing_test)
   add_test(

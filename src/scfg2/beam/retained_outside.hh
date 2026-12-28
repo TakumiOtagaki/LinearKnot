@@ -53,7 +53,8 @@ class RetainedOutsideProgram {
         prefix_width_(widths.wmbp_prefix) {
     const auto starts = [&](NT nt, cand_pos_t j) -> const auto & { return views_.starts(nt, j); };
     vpr_ = VprRegeneratedBaseCells<S>::from_retained_chart(n, inside, ctx, starts, widths.vpr);
-    btail_ = WmbRegeneratedBtailCells<S>::from_retained_chart(n, inside, ctx, starts, widths.wmb_btail);
+    btail_ = WmbRegeneratedBtailCells<S>::from_retained_chart(
+        n, inside, ctx, starts, widths.wmb_btail, ranking);
   }
 
   const RetainedChartViews &views() const { return views_; }

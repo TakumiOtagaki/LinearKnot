@@ -21,6 +21,37 @@ bool close(double a, double b) {
 }
 std::size_t cases = 0, cells = 0, splits = 0, empty_seeds = 0, wi_seeds = 0;
 
+// At width one, summing two tiny terms before the dominant term
+// changes the selected start. Forward visits WI in frontier rank order.
+void replay_order_witness() {
+  using NT = grammar::NonTerminal;
+  struct Context {
+    cand_pos_t pair_partner(cand_pos_t t) const { return t == 10 ? 1 : -1; }
+    cand_pos_t border_Bp(cand_pos_t, cand_pos_t t) const { return t; }
+  } ctx;
+  struct Chart {
+    double get(const Key &key) const {
+      if (key.nonterminal == NT::WI) return key.i == 7 ? 1.0 : 0.0;
+      if (key.j == 9) return -1.0;
+      return key.j == 6 ? -2.0 : -39.0;
+    }
+  } chart;
+  const std::vector<cand_pos_t> wi{5, 6, 7}, direct{1}, joined{2}, empty;
+  const auto starts = [&](NT nt, cand_pos_t j) -> const auto & {
+    if (nt == NT::WI) return wi;
+    if (j == 9) return direct;
+    return j >= 4 && j <= 6 ? joined : empty;
+  };
+  const auto winner = [&](const beam::PublicItemRanking &ranking) {
+    auto rebuilt = beam::WmbRegeneratedBtailCells<S>::from_retained_chart(
+        10, chart, ctx, starts, 1, ranking);
+    return rebuilt.store().retained(10).at(0).i;
+  };
+  require(winner({}) == 1, "BTAIL replay lost the tied forward winner");
+  require(winner([](const Key &, double raw, double) { return -raw; }) == 2,
+          "BTAIL replay ignored custom WI ranking");
+}
+
 void representative_tie_witness() {
   struct Context {
     cand_pos_t pair_partner(cand_pos_t) const { return 1; }
@@ -220,6 +251,7 @@ void check(std::string seq, std::string g, std::size_t width, std::size_t tail_w
 }  // namespace
 
 int main() {
+  replay_order_witness();
   representative_tie_witness();
   retained_capacity_witness();
   setenv("CPARTY_FIXED_ENERGY_PARAM_FILE", "params/rna_Turner04.par", 1);
