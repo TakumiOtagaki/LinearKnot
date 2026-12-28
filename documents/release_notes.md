@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.3.1
+
+Fixed a beam-search bug that could omit base pairs or change their
+probabilities. The outside pass now sums partial structures in the same
+order as the inside pass. Previously, rounding near a beam cutoff could
+cause the two passes to retain different candidates.
+
+Recompute beam-based pair probabilities if your analysis depends on them.
+This fix leaves the inside partition function, exact folding and energy
+parameters unchanged.
+
 ## 0.3.0
 
 The optional CONTRAfold-v2 / DP09 backend now supports beam and exact
