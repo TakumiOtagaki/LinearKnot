@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.3.2
+
+The optional CONTRAfold / DP09 backend now uses the fixed scaffold to
+skip unreachable intervals in exact folding. It streams the traversal
+order and skips splits whose children have zero weight. Structure and
+partition calculations share local scores when both are requested.
+The interval index has a linear memory budget and falls back to checking
+intervals on demand. The full exact calculation still uses quadratic space.
+
+This update preserves the energy parameters, command-line options and
+output format. Beam search and the default Turner backend are unchanged.
+See the [backend guide](../experimental/contrafold/README.md) for details.
+
 ## 0.3.1
 
 Fixed a beam-search bug that could omit base pairs or change their
