@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "fold.hh"
 #include "contrafold_context.hh"
 #include "scfg2/api/beam_detail.hh"
@@ -111,20 +112,41 @@ FoldResult contrafold_fold(const std::string &sequence, const std::string &scaff
     }
   } else {
     const auto schedule = sc::engine::build_pkfree_basic_exact_schedule(n, ctx);
-    sc::engine::AllLocalWeightModel<FoldContext> model(&ctx);
-    const auto weight = [&](const auto &d) { return model.local_weight_for(d); };
-    const auto generate = [&](const auto &item) {
-      auto ds = sc::deductions::generate_exact_basic_deductions_for_item(item, ctx);
-      for (const auto &d : ds) sc::engine::require_legacy_span_schedule_support(d);
-      return ds;
-    };
+    const auto allow = [](const auto &) { return true; };
+    const auto options = sc::replay::ExactExecutionOptions::numeric();
     if (want_structure) {
-      auto run = sc::engine::run_schedule_with_choices<Max>(schedule, generate, weight);
+      auto run = sc::replay::run_w_final_exact_viterbi_schedule_with_context<Max>(
+          schedule, ctx, allow, options);
       best(run.chart, run.choices);
     }
-    const auto inside = sc::engine::run_schedule<Sum>(schedule, generate, weight);
+    const auto inside = sc::replay::run_w_final_exact_dp_schedule<Sum>(
+        schedule, ctx, allow, [](const auto &...) {}, options);
     partition(inside);
     if (want_pairs) {
+      sc::engine::AllLocalWeightModel<FoldContext> model(&ctx);
+      const auto weight = [&](const auto &d) { return model.local_weight_for(d); };
+      // This consumer only observes marginals. A state without a derivation
+      // has zero posterior, even if its raw outside weight would be positive.
+      sc::replay::ExactNumericSplitScratch scratch;
+      std::vector<sc::deductions::Deduction> buffer;
+      const auto generate = [&](const auto &item) {
+        buffer.clear();
+        if (scratch.supports_item(item.nonterminal)) {
+          scratch.prepare<Sum>(item, inside, ctx);
+          const auto views = scratch.views();
+          sc::deductions::append_exact_basic_deductions_for_item(buffer, item, ctx, nullptr, &views);
+        } else {
+          sc::deductions::append_exact_basic_deductions_for_item(buffer, item, ctx);
+        }
+        const auto dead = [&](const auto &d) {
+          sc::engine::require_legacy_span_schedule_support(d);
+          for (std::size_t i = 0; i < d.child_count; ++i)
+            if (Sum::is_zero(inside.get(d.children[i].item))) return true;
+          return false;
+        };
+        buffer.erase(std::remove_if(buffer.begin(), buffer.end(), dead), buffer.end());
+        return sc::replay::ExactDeductionBufferView{buffer};
+      };
       const auto beta = sc::engine::run_regenerated_outside<Sum>(schedule, inside, root, generate,
           weight, sc::engine::RuntimeDeductionChildItem{}, [](const auto &, double) {}, n);
       pairs(inside, beta);

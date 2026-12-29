@@ -112,3 +112,17 @@ assert center["reachable"]
 assert abs(center["log_probability"] + 9.505014857872016) < 1e-9
 diff = (plus["log_probability"] - minus["log_probability"]) / 2e-5
 assert abs(diff - center["gradient_log_probability"][0]) < 1e-7
+
+# The exact fold path filters zero-mass splits. The independent probe still
+# traverses the full schedule. Exercise sibling stems and a nested scaffold.
+for seq, g in [
+    ("GGGGGAACCAACCC" * 2, "((.....))....." * 2),
+    ("GAAAGAAAGAAACAAAGAAACAAACAAAC", "....(...........(.......)...)"),
+    ("GCGAAACGCGAAACGC" * 2, "." * 32),
+]:
+    _, reference = probe_results([f"R test {seq} {g}", f"B test {zero}"])
+    text, probabilities = fold(seq, g, "--exact", "--bpp-cutoff", "0")
+    compare_pairs(probabilities, reference["bpp"])
+    assert fold(seq, g, "--exact", bpp=False)[0] == text
+    assert math.isclose(float(text.splitlines()[4].split()[-2]),
+                        -reference["RT"] * reference["logZ"], abs_tol=1e-4)
