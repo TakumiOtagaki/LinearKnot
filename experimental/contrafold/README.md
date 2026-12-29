@@ -2,8 +2,8 @@
 
 This optional backend uses fixed CONTRAfold-v2 log scores for ordinary RNA
 loops and the retained pseudoknot parameter set named DP09 in CParty
-(`rna_DirksPierce09.par`). It reuses LinearKnot's exact deduction generator, schedule and regenerated
-outside pass. A scaffold is a fixed, noncrossing set of base pairs that all
+(`rna_DirksPierce09.par`). It reuses LinearKnot's deduction generator and streams the exact
+span schedule in forward and reverse order. A scaffold is a fixed, noncrossing set of base pairs that all
 conditional structures must contain. Base-pair probability (BPP) means the
 marginal probability of a pair in this conditional structure distribution.
 
@@ -11,14 +11,34 @@ An opt-in build exposes this model through `linearknot fold` and the
 research probe. The default coefficients come from CONTRAfold/DP09.
 Both interfaces condition on one supplied scaffold.
 
+## Exact fold traversal
+
+For a fixed scaffold, the owner of a cut between bases is the innermost
+fixed pair covering the cut, or zero outside all such pairs. An interval
+is weakly closed if no fixed pair has exactly one endpoint inside it.
+With nested pairs this holds exactly when the two boundary cuts have the
+same owner. The exact fold path uses these groups for V, VM, WI, WIP,
+WM, WMv, WMp and completed WMB, retaining singletons where required.
+Partial band chains may remain open. These rules rely on the default
+weak closure policy for completed WMB.
+
+For length n, the traversal stores the interval lists when there are at
+most 64n closed intervals. Otherwise it checks the same condition on
+demand. The limit controls auxiliary storage only. The numeric charts
+still require quadratic space. Candidate splits in VPL and WMBW use
+the existing live-child bit index to skip zero contributions. No
+probability threshold is applied. When a structure is requested, the
+maximum and sum share the same local scores and traversal, keeping the
+first best derivation on ties. Beam search is unchanged.
+
 ## Build and check
 
 From the repository root, with CMake, a C/C++17 compiler and Python 3:
 
 ```sh
 cmake -S . -B build/cf -DLINEARKNOT_BUILD_CONTRAFOLD=ON -DLINEARKNOT_ENABLE_LTO=OFF
-cmake --build build/cf -j4 --target linearknot linearknot_contrafold_probe linearknot_contrafold_score
-ctest --test-dir build/cf -R '^contrafold_(beam|exact)_backend$' --output-on-failure
+cmake --build build/cf -j4 --target linearknot linearknot_contrafold_probe linearknot_contrafold_score linearknot_contrafold_span_test
+ctest --test-dir build/cf -R '^contrafold_((beam|exact)_backend|closed_spans)$' --output-on-failure
 ```
 
 The option defaults to `OFF`. The probe and scorer are under

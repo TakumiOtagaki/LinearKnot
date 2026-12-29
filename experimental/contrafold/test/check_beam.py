@@ -119,6 +119,8 @@ for seq, g in [
     ("GGGGGAACCAACCC" * 2, "((.....))....." * 2),
     ("GAAAGAAAGAAACAAAGAAACAAACAAAC", "....(...........(.......)...)"),
     ("GCGAAACGCGAAACGC" * 2, "." * 32),
+    ("GGGGGAACCAACCC" * 3, "((.....))....." * 3),
+    ("GGGGGAACCAACCC", "((.x...))..X.."),
 ]:
     _, reference = probe_results([f"R test {seq} {g}", f"B test {zero}"])
     text, probabilities = fold(seq, g, "--exact", "--bpp-cutoff", "0")

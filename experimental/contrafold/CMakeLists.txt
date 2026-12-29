@@ -11,6 +11,9 @@ target_link_libraries(linearknot_contrafold_probe PRIVATE linearknot_contrafold_
 add_executable(linearknot_contrafold_score src/score_structure.cc)
 target_link_libraries(linearknot_contrafold_score PRIVATE linearknot_contrafold_scores)
 if(BUILD_TESTING)
+  add_executable(linearknot_contrafold_span_test test/check_spans.cc)
+  target_link_libraries(linearknot_contrafold_span_test PRIVATE linearknot_contrafold_fold)
+  add_test(NAME contrafold_closed_spans COMMAND linearknot_contrafold_span_test)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
     add_test(NAME contrafold_exact_backend

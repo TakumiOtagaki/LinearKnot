@@ -1,4 +1,4 @@
-#include <algorithm>
+#include "exact_spans.hh"
 #include "fold.hh"
 #include "contrafold_context.hh"
 #include "scfg2/api/beam_detail.hh"
@@ -111,44 +111,88 @@ FoldResult contrafold_fold(const std::string &sequence, const std::string &scaff
           ctx, n, ranking.widths, ranking.ranking).chart);
     }
   } else {
-    const auto schedule = sc::engine::build_pkfree_basic_exact_schedule(n, ctx);
-    const auto allow = [](const auto &) { return true; };
-    const auto options = sc::replay::ExactExecutionOptions::numeric();
+    using N = sc::grammar::NonTerminal;
+    using Item = sc::deductions::ItemKey;
+    using Chart = sc::engine::Chart<double>;
+    ExactSpans spans(ctx);
+    sc::engine::AllLocalWeightModel<FoldContext> model(&ctx);
+    sc::replay::ExactNumericSplitScratch scratch;
+    std::vector<sc::deductions::Deduction> buffer;
+    std::vector<cand_pos_t> positions;
+
+    // Max and sum have the same zero. In the reverse pass the inside
+    // chart is complete, and every queried child precedes its parent.
+    auto generate = [&](const Item &item, const Chart &chart) {
+      buffer.clear();
+      if (item.nonterminal == N::VPL || item.nonterminal == N::WMBW) {
+        // VPL needs VP(k,j), WMBW needs WI(k+1,j). Preserve increasing k.
+        positions.clear();
+        const bool vpl = item.nonterminal == N::VPL;
+        const N child = vpl ? N::VP : N::WI;
+        const bool indexed = chart.for_each_live_primary_start_union(
+            child, item.j, child, item.j, item.i + (vpl ? 1 : 2), item.j - (vpl ? 1 : 0),
+            [&](cand_pos_t p) { positions.push_back(vpl ? p : p - 1); });
+        sc::deductions::append_exact_basic_deductions_for_item(
+            buffer, item, ctx, indexed ? &positions : nullptr);
+      } else if (scratch.supports_item(item.nonterminal)) {
+        scratch.prepare<Sum>(item, chart, ctx);
+        const auto views = scratch.views();
+        sc::deductions::append_exact_basic_deductions_for_item(buffer, item, ctx, nullptr, &views);
+      } else {
+        sc::deductions::append_exact_basic_deductions_for_item(buffer, item, ctx);
+      }
+      return sc::replay::ExactDeductionBufferView{buffer};
+    };
+
+    Chart inside(Sum::zero(), nullptr, n);
+    auto forward = [&](auto observe) {
+      auto allow = [](const auto &) { return true; };
+      auto noop = [](const auto &...) {};
+      sc::replay::RuntimeProductContribution<Sum, true> product;
+      spans.visit(false, [&](const Item &item) {
+        sc::replay::update_w_final_exact_dp_item_with_provider_and_contribution<Sum>(
+            item, inside, model, generate, allow, observe, noop, noop, product);
+      });
+    };
     if (want_structure) {
-      auto run = sc::replay::run_w_final_exact_viterbi_schedule_with_context<Max>(
-          schedule, ctx, allow, options);
-      best(run.chart, run.choices);
+      // Reuse the local score and the admitted children for Viterbi.
+      Chart maxima(Max::zero(), nullptr, n);
+      sc::engine::ChoiceMap<double> choices;
+      forward([&](const Item &item, const auto &d, double, const Chart &, auto local) {
+        double score = Max::from_weight(local);
+        for (std::size_t c = 0; c < d.child_count; ++c)
+          score = Max::times(score, maxima.get(d.children[c].item));
+        if (score > maxima.get(item)) {
+          maxima.set(item, score);
+          choices.observe(item, d, score, [](double a, double b) { return a > b; });
+        }
+      });
+      best(maxima, choices);
+    } else {
+      forward([](const auto &...) {});
     }
-    const auto inside = sc::replay::run_w_final_exact_dp_schedule<Sum>(
-        schedule, ctx, allow, [](const auto &...) {}, options);
     partition(inside);
     if (want_pairs) {
-      sc::engine::AllLocalWeightModel<FoldContext> model(&ctx);
+      Chart beta(Sum::zero(), nullptr, n);
+      beta.set(root, Sum::one());
       const auto weight = [&](const auto &d) { return model.local_weight_for(d); };
-      // This consumer only observes marginals. A state without a derivation
-      // has zero posterior, even if its raw outside weight would be positive.
-      sc::replay::ExactNumericSplitScratch scratch;
-      std::vector<sc::deductions::Deduction> buffer;
-      const auto generate = [&](const auto &item) {
-        buffer.clear();
-        if (scratch.supports_item(item.nonterminal)) {
-          scratch.prepare<Sum>(item, inside, ctx);
-          const auto views = scratch.views();
-          sc::deductions::append_exact_basic_deductions_for_item(buffer, item, ctx, nullptr, &views);
-        } else {
-          sc::deductions::append_exact_basic_deductions_for_item(buffer, item, ctx);
-        }
-        const auto dead = [&](const auto &d) {
+      spans.visit(true, [&](const Item &item) {
+        const auto b = beta.get(item);
+        if (Sum::is_zero(b)) return;
+        for (const auto &d : generate(item, inside)) {
           sc::engine::require_legacy_span_schedule_support(d);
-          for (std::size_t i = 0; i < d.child_count; ++i)
-            if (Sum::is_zero(inside.get(d.children[i].item))) return true;
-          return false;
-        };
-        buffer.erase(std::remove_if(buffer.begin(), buffer.end(), dead), buffer.end());
-        return sc::replay::ExactDeductionBufferView{buffer};
-      };
-      const auto beta = sc::engine::run_regenerated_outside<Sum>(schedule, inside, root, generate,
-          weight, sc::engine::RuntimeDeductionChildItem{}, [](const auto &, double) {}, n);
+          // Zero inside mass implies zero marginal even with positive outside mass.
+          bool dead = false;
+          for (std::size_t c = 0; c < d.child_count; ++c)
+            if (Sum::is_zero(inside.get(d.children[c].item))) {
+              dead = true;
+              break;
+            }
+          if (!dead)
+            sc::engine::propagate_outside_deduction<Sum>(
+                d, inside, b, &beta, weight, sc::engine::RuntimeDeductionChildItem{});
+        }
+      });
       pairs(inside, beta);
     }
   }
